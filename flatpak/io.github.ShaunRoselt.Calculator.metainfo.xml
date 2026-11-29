@@ -51,6 +51,11 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="12.2.3" date="2026-11-29">
+      <description>
+        <p>The desktop Zoom dropdown now matches the other Settings menus.</p>
+      </description>
+    </release>
     <release version="12.2.2" date="2026-11-26">
       <description>
         <p>Adds gamepad navigation, keeps focus when calculations update, supports right-stick graph panning, and fits the window to smaller displays on first launch.</p>

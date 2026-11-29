@@ -14,11 +14,16 @@ Roselt Calculator is built to cover quick everyday calculations, deeper technica
 
 ## Release Notes
 
+* [Version 12.2.3 (29/11/2026)](#version-1223-29112026)
 * [Version 12.2.2 (26/11/2026)](#version-1222-26112026)
 * [Version 12.2.1 (26/11/2026)](#version-1221-26112026)
 * [Version 12.0.0 (10/04/2026)](#version-1200-10042026)
 * [Version 1.0.0 (05/04/2026)](#version-100-05042026)
 
+
+## Version 12.2.3 (29/11/2026)
+
+- The desktop Zoom dropdown now matches the other Settings menus.
 
 ## Version 12.2.2 (26/11/2026)
 

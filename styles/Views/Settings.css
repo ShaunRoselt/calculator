@@ -254,6 +254,85 @@
   border-color: var(--focus-border);
 }
 
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .settings-zoom-select,
+  .settings-zoom-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .settings-zoom-select {
+    align-items: center;
+    padding-inline-end: 0.7rem;
+    cursor: pointer;
+  }
+
+  .settings-zoom-select:open {
+    background: var(--surface-active);
+    border-color: var(--focus-border);
+  }
+
+  .settings-zoom-select::picker-icon {
+    content: '';
+    margin-inline-start: auto;
+    border-inline: 0.28em solid transparent;
+    border-top: 0.36em solid currentColor;
+    color: var(--text-soft);
+    font-size: 0.9rem;
+  }
+
+  .settings-zoom-select::picker(select) {
+    box-sizing: border-box;
+    max-block-size: min(410px, 60dvh);
+    margin-block: 0.35rem;
+    padding: 8px;
+    overflow: auto;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: var(--shadow-menu);
+  }
+
+  .settings-zoom-select option {
+    position: relative;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.5rem 0.8rem 0.5rem 1rem;
+    border-radius: 4px;
+    font-size: 0.98rem;
+    cursor: pointer;
+  }
+
+  .settings-zoom-select option + option {
+    margin-block-start: 2px;
+  }
+
+  .settings-zoom-select option:is(:hover, :focus-visible) {
+    background: var(--surface-hover);
+  }
+
+  .settings-zoom-select option:focus-visible {
+    outline: 2px solid var(--focus-border);
+    outline-offset: -2px;
+  }
+
+  .settings-zoom-select option:checked {
+    background: var(--surface-active);
+  }
+
+  .settings-zoom-select option::checkmark {
+    content: '';
+    position: absolute;
+    inset-block: 6px;
+    inset-inline-start: 0;
+  }
+
+  .settings-zoom-select option:checked::checkmark {
+    border-inline-start: 3px solid var(--accent);
+    border-radius: 999px;
+  }
+}
+
 .settings-select-button-label {
   display: block;
   overflow: hidden;

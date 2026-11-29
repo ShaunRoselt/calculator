@@ -65,6 +65,10 @@
     }
   },
   "updatesPage": {
+    "release1223": {
+      "title": "Zoom dropdown styling",
+      "item1": "The desktop Zoom dropdown now matches the other Settings menus."
+    },
     "release1222": {
       "title": "Gamepad controls and smaller desktop windows",
       "item1": "Navigate calculator modes, menus, and settings with a gamepad. Use the D-pad or left stick to move, A to select, and B to go back.",
@@ -86,7 +90,7 @@
     "hero": {
       "eyebrow": "RELEASE NOTES",
       "title": "Every release, from the first build to today.",
-      "intro": "Roselt Calculator went from a standalone web calculator foundation to a fully packaged, multi-platform, multi-language app in a series of focused releases. This page tracks what changed in each version from 1.0.0 through 12.2.2.",
+      "intro": "Roselt Calculator went from a standalone web calculator foundation to a fully packaged, multi-platform, multi-language app in a series of focused releases. This page tracks what changed in each version from 1.0.0 through 12.2.3.",
       "versionHistory": "Version history"
     }
   },

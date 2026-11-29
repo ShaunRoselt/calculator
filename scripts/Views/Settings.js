@@ -227,7 +227,7 @@ function renderZoomPreference() {
   return renderSettingsPreferenceItem(
     t('settings.zoom.title'),
     t('settings.zoom.description'),
-    `<select class="settings-select-button" name="settings-zoom" id="settings-zoom" aria-describedby="settings-zoom-description">${options}</select>`,
+    `<select class="settings-select-button settings-zoom-select" name="settings-zoom" id="settings-zoom" aria-describedby="settings-zoom-description">${options}</select>`,
     '%',
     'settings-zoom'
   );

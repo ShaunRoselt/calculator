@@ -1,11 +1,11 @@
 const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
-let displayScale = 1;
+let displayScale;
 let zoomPercent = 100;
 let resolutionQuery;
 
 function applyZoom() {
-	const factor = zoomPercent / 100 / displayScale;
+	const factor = zoomPercent / 100 / (displayScale ?? 1);
 	if (Math.abs(webFrame.getZoomFactor() - factor) > 0.001) {
 		webFrame.setZoomFactor(factor);
 	}

@@ -321,7 +321,7 @@ export function getCurrencyLabel(label) {
 
 export const APP_INFO = {
   name: 'Roselt Calculator',
-  version: '12.2.3'
+  version: '12.2.4'
 };
 
 export function getAppName() {

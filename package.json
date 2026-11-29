@@ -1,6 +1,6 @@
 {
   "name": "calculator",
-  "version": "12.2.3",
+  "version": "12.2.4",
   "description": "Roselt Calculator is an installable calculator app with standard, scientific, programmer, graphing, date, and conversion modes.",
   "desktopName": "io.github.ShaunRoselt.Calculator.desktop",
   "main": "electron/main.cjs",

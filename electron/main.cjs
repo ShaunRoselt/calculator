@@ -34,9 +34,9 @@ function isPlainObject(value) {
   return value != null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function normalizePositiveInteger(value) {
+function normalizePositiveNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
-    ? Math.round(value)
+    ? value
     : null;
 }
 
@@ -46,13 +46,17 @@ function normalizeInteger(value) {
     : null;
 }
 
+function isValidDisplayScale(value) {
+  return Number.isFinite(value) && value >= 0.25 && value <= 1;
+}
+
 function normalizeWindowBounds(value) {
   if (!isPlainObject(value)) {
     return null;
   }
 
-  const width = normalizePositiveInteger(value.width);
-  const height = normalizePositiveInteger(value.height);
+  const width = normalizePositiveNumber(value.width);
+  const height = normalizePositiveNumber(value.height);
   if (width === null || height === null) {
     return null;
   }
@@ -70,6 +74,10 @@ function normalizeWindowBounds(value) {
 
   if (y !== null) {
     bounds.y = y;
+  }
+
+  if (isValidDisplayScale(value.displayScale)) {
+    bounds.displayScale = value.displayScale;
   }
 
   return bounds;
@@ -240,7 +248,7 @@ function centerWindowBounds({ width, height }) {
   };
 }
 
-function clampWindowBounds(savedBounds) {
+function clampWindowBounds(savedBounds, displayScale) {
   const defaultBounds = getDefaultWindowBounds();
   const normalizedBounds = normalizeWindowBounds(savedBounds);
   if (!normalizedBounds) {
@@ -251,8 +259,8 @@ function clampWindowBounds(savedBounds) {
     ? screen.getDisplayNearestPoint({ x: normalizedBounds.x, y: normalizedBounds.y })
     : screen.getPrimaryDisplay();
   const workArea = nearestDisplay.workArea;
-  const width = Math.min(Math.max(normalizedBounds.width, minimumWindowWidth), workArea.width);
-  const height = Math.min(Math.max(normalizedBounds.height, minimumWindowHeight), workArea.height);
+  const width = Math.min(Math.round(normalizedBounds.width / displayScale), workArea.width);
+  const height = Math.min(Math.round(normalizedBounds.height / displayScale), workArea.height);
 
   if (typeof normalizedBounds.x !== 'number' || typeof normalizedBounds.y !== 'number') {
     return centerWindowBounds({ width, height });
@@ -266,8 +274,11 @@ function clampWindowBounds(savedBounds) {
   };
 }
 
-function getRestorableWindowBounds() {
-  return clampWindowBounds(settingsSaveCache?.windowBounds);
+function getWindowMinimumSize(workArea, displayScale) {
+  return [
+    Math.min(Math.ceil(minimumWindowWidth / displayScale), workArea.width),
+    Math.min(Math.ceil(minimumWindowHeight / displayScale), workArea.height)
+  ];
 }
 
 function saveWindowBounds(window, { immediate = false } = {}) {
@@ -283,10 +294,11 @@ function saveWindowBounds(window, { immediate = false } = {}) {
   const saveBounds = () => {
     if (!window.isDestroyed() && !window.isFullScreen() && !window.isMinimized()) {
       const windowBounds = window.getNormalBounds();
-      const displayScale = windowDisplayScales.get(window) ?? 1;
-      // Store unscaled sizes so changing monitors or display servers cannot compound scaling.
-      windowBounds.width = Math.round(windowBounds.width * displayScale);
-      windowBounds.height = Math.round(windowBounds.height * displayScale);
+      const displayScale = windowDisplayScales.get(window)?.applied ?? 1;
+      // Store the unscaled dimensions and the scale needed to recover the native size.
+      windowBounds.width *= displayScale;
+      windowBounds.height *= displayScale;
+      windowBounds.displayScale = displayScale;
       void queueSettingsFileOperation(() => writeSettingsSaveFile({ windowBounds }));
     }
   };
@@ -301,15 +313,16 @@ function saveWindowBounds(window, { immediate = false } = {}) {
 }
 
 function createMainWindow() {
-  const { width, height, x, y } = getRestorableWindowBounds();
+  const savedBounds = settingsSaveCache?.windowBounds;
+  const initialScale = process.platform === 'linux' ? (savedBounds?.displayScale ?? 1) : 1;
+  const bounds = clampWindowBounds(savedBounds, initialScale);
+  const { workArea } = screen.getDisplayMatching(bounds);
+  const [minWidth, minHeight] = getWindowMinimumSize(workArea, initialScale);
 
   const mainWindow = new BrowserWindow({
-    width,
-    height,
-    minWidth: minimumWindowWidth,
-    minHeight: minimumWindowHeight,
-    x,
-    y,
+    ...bounds,
+    minWidth,
+    minHeight,
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#1f2025',
@@ -321,12 +334,20 @@ function createMainWindow() {
       sandbox: true,
     },
   });
+  const scaleState = { applied: initialScale, requested: initialScale, ready: false };
+  windowDisplayScales.set(mainWindow, scaleState);
 
   // Reveal the window only once the first paint is ready. This avoids the
   // white/blank flash that is especially noticeable under Wine/Proton and
   // makes the app feel like it opens instantly.
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
+    // Let Wayland finish configuring the initial window before correcting for
+    // a changed monitor scale or a save created before the scale was stored.
+    setTimeout(() => {
+      scaleState.ready = true;
+      applyWindowDisplayScale(mainWindow, scaleState);
+    }, 120).unref();
   });
 
   mainWindow.loadFile(path.join(__dirname, '..', 'app.html'), {
@@ -357,33 +378,38 @@ function createMainWindow() {
   mainWindow.webContents.once('did-finish-load', sendFullscreenState);
 }
 
-ipcMain.on('app:display-scale', (event, displayScale) => {
-  if (event.senderFrame !== event.sender.mainFrame || !Number.isFinite(displayScale) || displayScale < 0.25 || displayScale > 1) {
-    return;
-  }
-
-  const window = BrowserWindow.fromWebContents(event.sender);
-  if (!window || window.isDestroyed()) {
-    return;
-  }
-
-  const previousScale = windowDisplayScales.get(window) ?? 1;
-  if (previousScale === displayScale) {
+function applyWindowDisplayScale(window, scaleState) {
+  const { applied: previousScale, requested: displayScale } = scaleState;
+  if (window.isDestroyed() || previousScale === displayScale) {
     return;
   }
 
   const bounds = window.getNormalBounds();
   const { workArea } = screen.getDisplayMatching(bounds);
-  windowDisplayScales.set(window, displayScale);
-  window.setMinimumSize(
-    Math.min(Math.ceil(minimumWindowWidth / displayScale), workArea.width),
-    Math.min(Math.ceil(minimumWindowHeight / displayScale), workArea.height)
-  );
+  scaleState.applied = displayScale;
+  window.setMinimumSize(...getWindowMinimumSize(workArea, displayScale));
   if (!window.isMaximized() && !window.isFullScreen() && !window.isMinimized()) {
     window.setSize(
       Math.min(Math.round(bounds.width * previousScale / displayScale), workArea.width),
       Math.min(Math.round(bounds.height * previousScale / displayScale), workArea.height)
     );
+  }
+}
+
+ipcMain.on('app:display-scale', (event, displayScale) => {
+  if (event.senderFrame !== event.sender.mainFrame || !isValidDisplayScale(displayScale)) {
+    return;
+  }
+
+  const window = BrowserWindow.fromWebContents(event.sender);
+  const scaleState = windowDisplayScales.get(window);
+  if (!scaleState) {
+    return;
+  }
+
+  scaleState.requested = displayScale;
+  if (scaleState.ready) {
+    applyWindowDisplayScale(window, scaleState);
   }
 });
 

@@ -1,4 +1,4 @@
-import { Console, CustomHudLayout, Instance } from 'cs_script/point_script';
+import { Console, CSMoveType, CustomHudLayout, Instance } from 'cs_script/point_script';
 import { CONVERTER_MODE_TO_CATEGORY, getCurrencyDetails, getModeMeta, getUnitLabel } from '../scripts/config.js';
 import { t } from '../scripts/i18n.js';
 import {
@@ -383,6 +383,23 @@ function rememberCalculatorChange(session, before) {
   session.redo.length = 0;
 }
 
+function lockMovement(session, pawn) {
+  if (!pawn?.IsAlive()) return;
+  const moveType = pawn.GetMoveType();
+  if (moveType === CSMoveType.NONE) return;
+  session.movementLock = { pawn, moveType };
+  pawn.SetMoveType(CSMoveType.NONE);
+}
+
+function unlockMovement(session) {
+  if (!session.movementLock) return;
+  const { pawn, moveType } = session.movementLock;
+  session.movementLock = null;
+  if (pawn.IsValid() && pawn.IsAlive() && pawn.GetMoveType() === CSMoveType.NONE) {
+    pawn.SetMoveType(moveType);
+  }
+}
+
 function clicked(session, id) {
   if (id === 'close_map_ui') {
     session.open = false;
@@ -392,6 +409,7 @@ function clicked(session, id) {
     session.document = null;
     session.collectionsOpen = false;
     session.port.capture(false);
+    unlockMovement(session);
     return;
   }
   if (clickOptions(session, id)) return;
@@ -473,6 +491,7 @@ function open(player) {
   }
   session.open = true;
   session.port.capture(true);
+  lockMovement(session, player.GetPlayerPawn());
   withSession(session, () => updateHud(session));
 }
 
@@ -488,6 +507,10 @@ Instance.OnActivate(() => {
 Instance.OnPlayerActivate(({ player }) => {
   if (!player.IsBot()) player.JoinTeam(2);
   open(player);
+});
+Instance.OnPlayerReset(({ player: pawn }) => {
+  const session = sessions.get(pawn.GetPlayerController()?.GetPlayerSlot());
+  if (session?.open) lockMovement(session, pawn);
 });
 Instance.OnPlayerDisconnect(({ playerSlot }) => sessions.delete(playerSlot));
 Instance.OnPlayerChat(({ player, text }) => {

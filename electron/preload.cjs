@@ -34,6 +34,10 @@ if (process.platform === 'linux') {
 }
 
 contextBridge.exposeInMainWorld('appWindow', {
+	achievements: {
+		profile: ipcRenderer.sendSync('achievements:profile'),
+		sync: ids => ipcRenderer.invoke('achievements:sync', ids)
+	},
 	setZoomPercent: (percent) => {
 		if (Number.isInteger(percent) && percent >= 50 && percent <= 200) {
 			zoomPercent = percent;

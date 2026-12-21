@@ -19,6 +19,32 @@ let settingsFileQueue = Promise.resolve();
 let windowBoundsSaveTimer = null;
 let isFlushingSettingsOnQuit = false;
 let steamUtils;
+let steamClient;
+
+function isCalculator(event) {
+  const frame = event.senderFrame;
+  if (!frame || frame !== event.sender.mainFrame || !frame.url.startsWith('file:')) return false;
+  return require('node:url').fileURLToPath(frame.url) === path.resolve(__dirname, '..', 'app.html');
+}
+
+ipcMain.on('achievements:profile', event => {
+  event.returnValue = isCalculator(event) && steamClient
+    ? steamClient.localplayer.getSteamId().steamId64.toString() : '';
+});
+
+ipcMain.handle('achievements:sync', async (event, ids) => {
+  if (!steamClient || !isCalculator(event) || !Array.isArray(ids) || ids.length > 100) return [];
+  const { achievements } = await import('../scripts/achievements.js');
+  const requested = new Set(ids);
+  const earned = [];
+  let changed = false;
+  for (const { api } of achievements) {
+    if (steamClient.achievement.isActivated(api)) earned.push(api);
+    else if (requested.has(api) && steamClient.achievement.activate(api)) changed = true;
+  }
+  if (changed) steamClient.stats.store();
+  return earned;
+});
 
 if (process.platform === 'linux') {
   app.setDesktopName('io.github.ShaunRoselt.Calculator.desktop');
@@ -478,7 +504,8 @@ app.on('before-quit', (event) => {
 app.whenReady().then(async () => {
   if ([process.env.SteamAppId, process.env.SteamGameId].includes(String(STEAM_APP_ID))) {
     try {
-      steamUtils = require('@armaldio/steamworks.js').init(STEAM_APP_ID).utils;
+      steamClient = require('@armaldio/steamworks.js').init(STEAM_APP_ID);
+      steamUtils = steamClient.utils;
     } catch (error) {
       console.warn('Unable to initialize Steamworks.', error);
     }

@@ -3,7 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { before, beforeEach, test } from 'node:test';
 import { CONVERTER_MODE_TO_CATEGORY } from '../scripts/config.js';
 import { initI18n } from '../scripts/i18n.js';
+import { record } from '../scripts/achievements.js';
 import {
+  commitConverterHistory,
+  commitGraphExpression,
+  onCalculatorActivity,
+  setGraphExpression,
   computeDateResults,
   getUnitsForCategory,
   handleAction,
@@ -240,3 +245,56 @@ for (const category of Object.values(CONVERTER_MODE_TO_CATEGORY)) {
     }
   });
 }
+
+test('calculator activity reports successful results, valid graphs and conversions to achievements', (t) => {
+  const data = { unlocked: {}, values: {} };
+  onCalculatorActivity((type, event) => record(data, type, event));
+  t.after(() => onCalculatorActivity(null));
+
+  enter('6*7=');
+  enter('6*7=');
+  assert.ok(data.unlocked[91]);
+  enter('9000+1=');
+  assert.ok(data.unlocked[95]);
+  enter('1/0=');
+  assert.ok(data.unlocked[96]);
+  assert.equal(data.values.calculations, 3);
+  handleAction('clear-all');
+  handleAction('percent');
+  assert.equal(data.unlocked[55], undefined);
+  enter('100+5');
+  handleAction('percent');
+  assert.ok(data.unlocked[55]);
+
+  state.mode = 'scientific';
+  enter('2^11=');
+  assert.ok(data.unlocked[13]);
+  enter('10');
+  handleAction('scientific-unary', 'factorial');
+  assert.ok(data.unlocked[18]);
+
+  state.mode = 'programmer';
+  for (const op of ['and', 'lsh', 'rsh']) {
+    enter('1');
+    handleAction('operator', op);
+    enter('1=');
+  }
+  assert.ok(data.unlocked[36]);
+  assert.ok(data.unlocked[37]);
+
+  state.mode = 'temperature';
+  Object.assign(state.converter, { category: 'Temperature', fromUnit: 'Celsius', toUnit: 'Kelvin', fromValue: '-273.15' });
+  syncConverterValues('from');
+  commitConverterHistory();
+  assert.ok(data.unlocked[41]);
+
+  state.mode = 'graphing';
+  setGraphExpression(0, 'x+');
+  commitGraphExpression(0);
+  assert.equal(data.unlocked[21], undefined);
+  setGraphExpression(0, 'x^2');
+  commitGraphExpression(0);
+  setGraphExpression(1, 'sin(x)');
+  commitGraphExpression(1);
+  for (const id of [21, 23, 24, 25]) assert.ok(data.unlocked[id], String(id));
+});

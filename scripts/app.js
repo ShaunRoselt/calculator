@@ -15,6 +15,13 @@ import {
   isMode,
   normalizeZoomPercent
 } from './config.js';
+import {
+  handleAchievementClick,
+  handleAchievementKey,
+  startAchievements,
+  toggleAchievementMenu,
+  track
+} from './Views/Achievements.js';
 import { appRoot } from './dom.js';
 import { installGamepadControls } from './gamepad.js';
 import {
@@ -55,6 +62,7 @@ import {
   insertGraphToken,
   isCalculatorMode,
   openGraphExpressionAnalysis,
+  onCalculatorActivity,
   panGraph,
   recallHistory,
   recallMemory,
@@ -545,13 +553,16 @@ applyUrlPreferences();
 applyRuntimeAttributes();
 applyUrlMode({ replaceHistory: true, renderView: false });
 applyTheme();
-persistSettingsFile(state.settings);
+// Settings renders read-only theme previews in same-origin frames.
+if (!urlPreferences.readOnly) persistSettingsFile(state.settings);
 initFullscreenState();
 computeDateResults();
 syncConverterValues('from');
 await renderModeWhenStylesReady(state.mode);
 installTooltipHandling();
 if (!urlPreferences.readOnly) {
+  onCalculatorActivity(track);
+  startAchievements(updateAchievementPreference);
   gamepadControls = installGamepadControls(appRoot, {
     goBack: handleGamepadBack,
     panGraph: handleGamepadGraphPan,
@@ -595,6 +606,12 @@ function render() {
   }
 }
 
+function updateAchievementPreference() {
+  if (state.mode === 'settings' || state.navOpen) {
+    render();
+  }
+}
+
 function handleGamepadBack() {
   const { converter, date, graphing, scientific, settings } = state;
   if (state.mode === 'scientific' && scientific.openMenu) {
@@ -607,7 +624,7 @@ function handleGamepadBack() {
     || (isConverterMode(state.mode) && converter.openConverterMenu)
     || (state.mode === 'settings' && (settings.openMenu || settings.activeShortcutId))) {
     document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-  } else if (state.mode === 'settings') {
+  } else if (state.mode === 'settings' || state.mode === 'achievements') {
     setMode(state.lastNonSettingsMode);
   }
 }
@@ -698,7 +715,8 @@ function syncUrlWithMode(mode, { replaceHistory = false } = {}) {
 function setMode(nextMode, { replaceHistory = false, renderView = true } = {}) {
   const resolvedMode = normalizeMode(nextMode) ?? DEFAULT_MODE;
 
-  if (resolvedMode !== 'settings') {
+  if (resolvedMode !== 'settings' && resolvedMode !== 'achievements') {
+    if (!urlPreferences.readOnly) track('modes', resolvedMode);
     state.lastNonSettingsMode = resolvedMode;
   }
 
@@ -717,13 +735,13 @@ function setMode(nextMode, { replaceHistory = false, renderView = true } = {}) {
   }
 
   state.mode = resolvedMode;
-  persistPage(state.mode);
+  if (!urlPreferences.readOnly) persistPage(state.mode);
   state.navOpen = false;
   state.historyOpen = supportsHistoryPanelMode(state.mode) ? state.historyOpen : false;
   if (!supportsMemoryPanelMode(state.mode) && state.historyTab === 'memory') {
     state.historyTab = 'history';
   }
-  persistNav();
+  if (!urlPreferences.readOnly) persistNav();
   syncUrlWithMode(state.mode, { replaceHistory });
 
   if (resolvedMode === 'graphing') {
@@ -752,8 +770,10 @@ function applyTheme() {
 
   if (normalizedThemeSetting !== state.settings.theme) {
     state.settings.theme = normalizedThemeSetting;
-    persistTheme();
-    persistSettingsFile(state.settings);
+    if (!urlPreferences.readOnly) {
+      persistTheme();
+      persistSettingsFile(state.settings);
+    }
   }
 
   const effectiveTheme = getResolvedAppThemeId(normalizedThemeSetting, getSystemTheme());
@@ -780,6 +800,7 @@ async function applyThemeSetting(theme) {
     render();
     return;
   }
+  if (state.settings.theme !== nextTheme) track('themes', nextTheme);
   state.settings.theme = nextTheme;
   persistTheme();
   persistSettingsFile(state.settings);
@@ -798,7 +819,9 @@ async function applyLanguageChange(language) {
     render();
     return;
   }
+  track('languages', state.settings.language);
   state.settings.language = getCurrentLanguage();
+  track('languages', state.settings.language);
   persistLanguage();
   persistSettingsFile(state.settings);
 
@@ -874,6 +897,15 @@ function performTrackedCalculatorAction(action, value = '') {
 
   const snapshot = createCalculatorSnapshot();
   handleAction(action, value);
+  if (state.mode === 'scientific') {
+    track('angles', snapshot.scientific.angle);
+    track('angles', state.scientific.angle);
+    if (action === 'constant') track('hit', value === 'pi' ? 14 : 15);
+  } else if (state.mode === 'programmer') {
+    track('sizes', snapshot.programmer.wordSize);
+    track('sizes', state.programmer.wordSize);
+    if (action === 'flip-bit') track('hit', 70);
+  }
   return commitCalculatorSnapshot(snapshot);
 }
 
@@ -885,6 +917,7 @@ function restorePreviousCalculatorSnapshot() {
 
   calculatorRedoStack.push(createCalculatorSnapshot());
   restoreCalculatorSnapshot(previousSnapshot);
+  track('undos');
   return true;
 }
 
@@ -896,6 +929,7 @@ function restoreNextCalculatorSnapshot() {
 
   calculatorUndoStack.push(createCalculatorSnapshot());
   restoreCalculatorSnapshot(nextSnapshot);
+  track('hit', 75);
   return true;
 }
 
@@ -905,7 +939,9 @@ function applyPastedCalculatorText(text) {
   }
 
   const snapshot = createCalculatorSnapshot();
-  return applyCalculatorValue(text) && commitCalculatorSnapshot(snapshot);
+  const changed = applyCalculatorValue(text) && commitCalculatorSnapshot(snapshot);
+  if (changed) track('hit', 76);
+  return changed;
 }
 
 function getCopyableCalculatorValue() {
@@ -928,7 +964,9 @@ async function copyCalculatorValue() {
     return false;
   }
 
-  await navigator.clipboard?.writeText?.(text);
+  if (!navigator.clipboard?.writeText) return false;
+  await navigator.clipboard.writeText(text);
+  track('hit', 77);
   return true;
 }
 
@@ -1119,6 +1157,8 @@ function handleClick(event) {
     }
     return;
   }
+
+  if (handleAchievementClick(target)) return;
 
   if (target.dataset.settingsShortcutCapture) {
     beginShortcutCapture(target.dataset.settingsShortcutCapture);
@@ -1333,6 +1373,13 @@ function handleClick(event) {
   }
 
   if (target.dataset.settingsToggle) {
+    if (target.dataset.settingsToggle === 'achievements') {
+      toggleAchievementMenu();
+      updateAchievementPreference();
+      appRoot.querySelector('[data-settings-toggle="achievements"]')?.focus({ preventScroll: true });
+      return;
+    }
+
     if (target.dataset.settingsToggle === 'repeatEquals') {
       applyRepeatEqualsSetting(!state.settings.repeatEquals);
       return;
@@ -1493,6 +1540,7 @@ function handleClick(event) {
 
   if (target.dataset.graphExpressionColor) {
     setGraphCompactEditorView('expressions');
+    track('hit', 27);
     setGraphExpressionColor(Number(target.dataset.graphExpressionColor), target.dataset.colorValue || '');
     drawGraph();
     render();
@@ -1500,6 +1548,7 @@ function handleClick(event) {
   }
 
   if (target.dataset.graphExpressionAnalyze) {
+    track('hit', 68);
     const index = Number(target.dataset.graphExpressionAnalyze);
     setGraphCompactEditorView('expressions');
     commitGraphExpression(index);
@@ -1526,6 +1575,7 @@ function handleClick(event) {
   if (target.dataset.graphSurfaceAction) {
     if (target.dataset.graphSurfaceAction === 'trace') {
       state.graphing.tracingEnabled = !state.graphing.tracingEnabled;
+      if (state.graphing.tracingEnabled) track('hit', 26);
       render();
       return;
     }
@@ -1651,6 +1701,7 @@ function handleClick(event) {
 
   if (target.dataset.graphZoom) {
     zoomGraph(target.dataset.graphZoom);
+    if (target.dataset.graphZoom !== 'reset') track('hit', 67);
     render();
     return;
   }
@@ -2093,6 +2144,12 @@ function handleFocusIn(event) {
 
 function handleKeydown(event) {
   if (urlPreferences.readOnly || event.isComposing || event.keyCode === 229) {
+    return;
+  }
+
+  if (state.mode === 'achievements' && !state.navOpen) {
+    if (event.key === 'Escape') setMode(state.lastNonSettingsMode);
+    else handleAchievementKey(event);
     return;
   }
 

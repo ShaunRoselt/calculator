@@ -51,6 +51,9 @@
   </screenshots>
   <content_rating type="oars-1.1" />
   <releases>
+    <release version="12.3.0" date="2026-12-21">
+      <description><p>Track 100 achievements across eight sets. Show Achievements in the menu under Settings and Preferences.</p></description>
+    </release>
     <release version="12.2.4" date="2026-11-29">
       <description>
         <p>Fixed desktop window size restoration on Wayland displays with fractional scaling.</p>

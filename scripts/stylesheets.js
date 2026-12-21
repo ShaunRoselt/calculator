@@ -11,6 +11,7 @@ const STYLE_PATHS = {
   date: 'styles/Views/DateCalculator.css',
   unitConverter: 'styles/Views/UnitConverter.css',
   graphing: 'styles/Views/GraphingCalculator/GraphingCalculator.css',
+  achievements: 'styles/Views/Achievements.css',
   settings: 'styles/Views/Settings.css'
 };
 
@@ -23,6 +24,7 @@ const MODE_STYLE_KEYS = {
   date: ['date', 'history'],
   graphing: ['calculator', 'date', 'settings', 'graphing'],
   settings: ['date', 'settings'],
+  achievements: ['settings', 'achievements'],
   currency: CONVERTER_STYLE_KEYS,
   volume: CONVERTER_STYLE_KEYS,
   length: CONVERTER_STYLE_KEYS,

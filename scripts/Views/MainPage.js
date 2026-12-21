@@ -1,3 +1,4 @@
+import { showAchievementsInMenu, renderAchievements } from './Achievements.js';
 import { MODE_META, getAppName, getModeMeta, getNavigationGroups } from '../config.js';
 import { appRoot } from '../dom.js';
 import { drawGraph, isCalculatorMode, isSidePanelVisible, supportsHistoryPanelMode, supportsMemoryPanelMode } from '../logic.js';
@@ -76,7 +77,7 @@ function restoreSettingsExpanderStates(expanderStates) {
 }
 
 function captureSettingsScrollTop() {
-  const settingsScroll = appRoot.querySelector('.settings-page .settings-scroll');
+  const settingsScroll = appRoot.querySelector('.settings-page .settings-scroll, .awards');
   return settingsScroll instanceof HTMLElement ? settingsScroll.scrollTop : null;
 }
 
@@ -86,7 +87,7 @@ function restoreSettingsScrollTop(scrollTop) {
   }
 
   requestAnimationFrame(() => {
-    const settingsScroll = appRoot.querySelector('.settings-page .settings-scroll');
+    const settingsScroll = appRoot.querySelector('.settings-page .settings-scroll, .awards');
     if (settingsScroll instanceof HTMLElement) {
       settingsScroll.scrollTop = scrollTop;
     }
@@ -283,6 +284,10 @@ function renderNavigationView() {
         `).join('')}
       </nav>
       <div class="nav-footer">
+        ${showAchievementsInMenu ? `<a class="nav-button" data-set-mode="achievements" href="${getModeHref('achievements')}">
+          <span class="nav-icon">${renderNavIcon('achievements')}</span>
+          <span class="nav-label">Achievements</span>
+        </a>` : ''}
         <a class="nav-button ${state.mode === 'settings' ? 'active' : ''}" data-set-mode="settings" href="${getModeHref('settings')}" ${state.mode === 'settings' ? 'aria-current="page"' : ''}>
           <span class="nav-icon">${renderNavIcon(MODE_META.settings.icon)}</span>
           <span class="nav-label">${settingsMeta.label}</span>
@@ -297,7 +302,7 @@ function renderHeader() {
   const isGraphingCompact = state.mode === 'graphing' && window.innerWidth < 768;
   const showDesktopSidePanel = getLayoutMode() === 'desktop' && isSidePanelVisible();
   const canOpenHistoryPanel = supportsHistoryPanelMode(state.mode);
-  const navButton = state.mode === 'settings'
+  const navButton = state.mode === 'settings' || state.mode === 'achievements'
     ? `<button class="icon-button nav-toggle" data-settings-back="true" data-tooltip="${t('common.back')}" aria-label="${t('common.back')}">${renderToolbarIcon('back')}</button>`
     : `<button class="icon-button nav-toggle" data-nav-toggle="true" aria-label="${t('navigation.aria.openNavigation')}">${renderToolbarIcon('menu')}</button>`;
   const graphingActions = isGraphingCompact
@@ -353,6 +358,8 @@ function renderMainContent() {
       return renderUnitConverterView();
     case 'graphing':
       return renderGraphingCalculatorView();
+    case 'achievements':
+      return renderAchievements();
     case 'settings':
       return renderSettingsView();
     default:

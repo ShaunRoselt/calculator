@@ -35,7 +35,7 @@ function activeSurface(root) {
 
 function getControls(surface) {
   return [...surface.querySelectorAll(CONTROLS)].filter((el) =>
-    !el.matches(':disabled, [tabindex="-1"], [aria-disabled="true"]')
+    !el.matches(':disabled, [tabindex="-1"]:not([role="tab"]), [aria-disabled="true"]')
     && !el.closest('[inert], [hidden], .surface-scrim, .app-shell:not(.nav-open) .sidebar')
     && isVisible(el)
   );
@@ -209,7 +209,9 @@ export function installGamepadControls(root, { goBack, panGraph, isCapturingShor
       const x = gamepad.axes[2] ?? 0;
       const y = gamepad.axes[3] ?? 0;
       if (Math.max(Math.abs(x), Math.abs(y)) > DEAD_ZONE && activeSurface(root).surface === root) {
-        panGraph(x, y, elapsed);
+        const awards = root.querySelector('.awards');
+        if (awards) awards.scrollTop += y * elapsed;
+        else panGraph(x, y, elapsed);
       }
     }
     if (gamepads.length) wake();

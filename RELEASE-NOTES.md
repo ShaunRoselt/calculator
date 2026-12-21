@@ -14,6 +14,7 @@ Roselt Calculator is built to cover quick everyday calculations, deeper technica
 
 ## Release Notes
 
+* [Version 12.3.0 (21/12/2026)](#version-1230-21122026)
 * [Version 12.2.4 (29/11/2026)](#version-1224-29112026)
 * [Version 12.2.3 (29/11/2026)](#version-1223-29112026)
 * [Version 12.2.2 (26/11/2026)](#version-1222-26112026)
@@ -21,6 +22,12 @@ Roselt Calculator is built to cover quick everyday calculations, deeper technica
 * [Version 12.0.0 (10/04/2026)](#version-1200-10042026)
 * [Version 1.0.0 (05/04/2026)](#version-100-05042026)
 
+
+## Version 12.3.0 (21/12/2026)
+
+- Added 100 achievements across eight sets, including ten secret challenges. Open Achievements above Settings to expand each set, check progress and filter by unlock status.
+- Achievements unlock silently in the calculator. Outside Steam, the menu entry is hidden by default. Show it in Settings under Preferences. Use the right stick to scroll through the list on a controller.
+- Added Steam achievement synchronization for the Steam edition.
 
 ## Version 12.2.4 (29/11/2026)
 

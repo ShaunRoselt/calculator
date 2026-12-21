@@ -2,7 +2,7 @@
   "id": "3860242059",
   "title": "Roselt Calculator",
   "description": "Roselt Calculator brings an all-in-one calculator for everyday math, technical work, and quick problem solving into Dota 2.\r\n\r\nUse Standard and Scientific modes for arithmetic and advanced functions, Programmer mode for alternate bases and bitwise operations, and Graphing to plot and analyze functions. Calculate date differences or shift dates, and convert units including currency, time, length, speed, pressure, and data.\r\n\r\nThe calculator opens when the map loads. Use the menu in the top left to switch modes and open Settings.\r\n\r\n---\r\n\r\nThere's also a standalone Steam Version: https://store.steampowered.com/app/4597760/Roselt_Calculator/",
-  "visibility": "friends-only",
+  "visibility": "public",
   "links": {
     "twitter": "https://twitter.com/shaunroselt",
     "youtube": "https://www.youtube.com/ShaunRoselt?sub_confirmation=1"

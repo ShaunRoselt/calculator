@@ -4,7 +4,7 @@ This is a solo custom game. You do not need to play a match, choose a team, or p
 
 ## Play through Arcade
 
-1. Subscribe to [Roselt Calculator on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3860242059) and wait for the download to finish. The listing is friends-only.
+1. Subscribe to [Roselt Calculator on the Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3860242059) and wait for the download to finish.
 2. Start Dota 2 normally from Steam and open **Arcade → Library → Roselt Calculator**.
 3. If the button says **Update**, click it and wait for Steam to finish. If Dota says **Download Queued**, check **Steam → Downloads** for other Dota updates.
 4. Click **Play Roselt Calculator**, then **Accept** when prompted. Dota can show a dark loading screen for a minute or longer. The calculator opens automatically once the map loads. There is no need to click **Lock + Start**.
@@ -24,7 +24,7 @@ History, memory and preferences stay with the active session. Currency uses the 
 
 With Steam running and Dota 2 closed, run `./mods/dota2/launch.sh` from the repository. It opens a local game at 1920×1080. If Dota is already open and the developer console is enabled, enter `dota_launch_custom_game roselt_calculator test_basic` there. Wait for the map to load.
 
-To run the [friends-only Workshop version](https://steamcommunity.com/sharedfiles/filedetails/?id=3860242059), wait for Steam to finish downloading the subscribed item. With Dota closed, use `./mods/dota2/launch.sh --workshop`. The equivalent Dota console command is `dota_launch_custom_game 3860242059 test_basic`.
+To run the [Workshop version](https://steamcommunity.com/sharedfiles/filedetails/?id=3860242059), wait for Steam to finish downloading the subscribed item. With Dota closed, use `./mods/dota2/launch.sh --workshop`. The equivalent Dota console command is `dota_launch_custom_game 3860242059 test_basic`.
 
 Steam may prompt for your PIN or process Vulkan shaders first. The launch script uses `-insecure` for the solo custom game. Quit Dota and start it normally from Steam for regular matchmaking.
 

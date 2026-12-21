@@ -98,6 +98,8 @@ export function renderToolbarIcon(kind) {
 
 export function renderNavIcon(kind) {
   const icons = {
+    achievements: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H3q0 6 5 6m9-6h4q0 6-5 6m-4 2v5m-4 1h8"/>',
+    secret: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v2"/>',
     standard: '<path d="M6 6.5h12v11H6zM8.5 10.5h7M8.5 13.5h2M12 13.5h2M15.5 13.5h0" />',
     scientific: '<path d="M6 8.5h5M6 12h4M6 15.5h5M14.5 7.5l3 3m0-3-3 3M13.5 15.5h5" />',
     graphing: '<path d="M5 17h14M7 6v11M7 15c2-5 4-6 5-6s2 1 5 6" />',

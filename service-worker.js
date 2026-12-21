@@ -1,12 +1,16 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = `roselt-shell:${scope.href}:`;
-const cacheName = `${cachePrefix}3`;
+const cacheName = `${cachePrefix}6`;
 const appUrl = new URL('app.html', scope).href;
 const shellAssets = [
   'app.html',
   'manifest.json',
   'scripts/startup.js',
   'scripts/app.js',
+  'scripts/achievements.js',
+  'scripts/Views/Achievements.js',
+  'styles/Views/Achievements.css',
+  ...Array.from({length: 100}, (_, i) => 'assets/achievements/RC_' + String(i + 1).padStart(3, '0') + '_ACHIEVED.png'),
   'scripts/config.js',
   'scripts/currencyData.js',
   'scripts/currencyLocale.js',

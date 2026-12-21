@@ -20,6 +20,14 @@ import { ensureNerdamerLoaded } from './nerdamer.js';
 import { getGraphPaletteForSelection } from './themes.js';
 import { formatExpressionText, formatNumber, getHexColorLuminance } from './utils.js';
 
+// The standalone app subscribes to completed actions. The game HUDs share
+// this math engine without importing browser storage or Steam services.
+const inactive = () => {};
+let track = inactive;
+export function onCalculatorActivity(listener) {
+  track = listener ?? inactive;
+}
+
 function invalidInputMessage() {
   return t('errors.invalidInput');
 }
@@ -227,6 +235,7 @@ function applyStandardPercent() {
   if (calc.accumulator == null || !calc.operator) {
     return;
   }
+  track('hit', 55);
   calc.pendingPercentValue = parseDisplayNumber(calc.display);
   calc.expression = `${formatNumber(calc.accumulator)} ${operatorLabel(calc.operator)} ${formatNumber(calc.pendingPercentValue)}%`;
   calc.waitingForOperand = true;
@@ -266,6 +275,7 @@ function applyStandardUnary(action) {
     setStandardError(t('errors.overflow'));
     return;
   }
+  track('unary', { action, operand: current });
   calc.display = formatNumber(result);
   calc.expression = expression;
   if (!calc.operator) calc.accumulator = result;
@@ -344,6 +354,7 @@ function getStandardDisplayNumber() {
 
 function computeStandardBinary(left, right, operator) {
   if (operator === '/' && right === 0) {
+    track('hit', 96);
     setStandardError(cannotDivideByZeroMessage());
     return null;
   }
@@ -567,6 +578,7 @@ function applyScientificUnary(action) {
     calc.error = true;
     return;
   }
+  track('unary', { action, operand: current });
   calc.display = formatScientificDisplay(result);
   if (prefix) {
     calc.expression = `${prefix.trimEnd()} ${scientificOperandText(result)}`;
@@ -945,7 +957,9 @@ export function handleMemoryOperation(operation) {
   if (current == null) {
     return;
   }
+  if (operation === 'ms') track('stores');
   if (operation === 'mc') {
+    if (memory.length) track('hit', 73);
     replaceMemoryCollection([]);
   } else if (operation === 'mr') {
     recallMemory(0);
@@ -969,6 +983,7 @@ export function handleMemoryOperation(operation) {
 
 export function recallMemory(index) {
   const item = getMemoryCollection()[index];
+  if (item) track('hit', 79);
   if (!item) {
     return;
   }
@@ -1042,6 +1057,7 @@ export function updateMemoryItem(index, operation) {
 
 export function recallHistory(index) {
   const entry = getHistoryCollection()[index];
+  if (entry) track('hit', 78);
   if (!entry) {
     return;
   }
@@ -1149,6 +1165,10 @@ export function commitConverterHistory() {
 }
 
 function pushHistory(expression, result, mode, extra = {}) {
+  if (mode === 'date') track('date', state.date);
+  else if (isConverterMode(mode)) track('convert', { ...extra.converterState, theme: state.settings.theme });
+  else track('result', { expression, result: extra.programmerValue ?? result, mode, base: state.programmer.base });
+
   const history = getHistoryCollection(mode);
   const nextEntry = {
     expression,
@@ -2360,6 +2380,16 @@ export function commitGraphExpression(index) {
 
   if (expression.plottedValue.trim()) {
     ensureTrailingGraphExpression();
+    if (track === inactive) return;
+    const valid = state.graphing.expressions.filter(item => {
+      if (!item.plottedValue.trim() || item.visible === false) return false;
+      try { return canEvaluateGraphExpression(normalizeGraphExpression(item.plottedValue), state.graphing.angle); }
+      catch { return false; }
+    });
+    if (valid.includes(expression)) track('plot', {
+      expression: expression.plottedValue,
+      visible: new Set(valid.map(item => item.plottedValue.trim())).size
+    });
   }
 }
 

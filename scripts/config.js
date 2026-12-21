@@ -238,6 +238,7 @@ export const MODE_META = {
   data: { label: 'Data', icon: 'data', subtitle: 'Convert digital storage units' },
   pressure: { label: 'Pressure', icon: 'pressure', subtitle: 'Convert pressure units' },
   angle: { label: 'Angle', icon: 'angle', subtitle: 'Convert angle measurements' },
+  achievements: { label: 'Achievements', icon: 'achievements', subtitle: 'Challenges and progress' },
   settings: { label: 'Settings', icon: 'settings', subtitle: 'Appearance and app information' }
 };
 
@@ -321,7 +322,7 @@ export function getCurrencyLabel(label) {
 
 export const APP_INFO = {
   name: 'Roselt Calculator',
-  version: '12.2.4'
+  version: '12.3.0'
 };
 
 export function getAppName() {

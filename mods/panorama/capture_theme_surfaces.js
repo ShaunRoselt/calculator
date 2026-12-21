@@ -1,6 +1,6 @@
 async (page) => {
   const origin = 'http://127.0.0.1:4173';
-  const output = 'cs2/theme-surfaces';
+  const output = 'mods/panorama/theme-surfaces';
   await page.goto(origin + '/app.html');
   const { themes } = await page.evaluate(async () => (await fetch('/assets/themes/data/index.json')).json());
   for (const theme of themes) {

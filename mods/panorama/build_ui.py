@@ -404,10 +404,10 @@ def picker(parent, controls):
     button(card, "document_close", "Close")
 
 
-def generate(addon: Path, content: Path):
+def generate(addon: Path, content: Path, *, script=None):
     controls = json.loads(subprocess.check_output([
         "node", "--input-type=module", "-e",
-        "import * as data from './cs2/layout-data.js'; "
+        "import * as data from './mods/panorama/layout-data.js'; "
         "import {renderNavIcon,renderToolbarIcon} from './scripts/Views/ViewIcons.js'; "
         "const names=['menu','back','backspace','delete','history','dismiss','date-picker','scientific-trig',"
         "'scientific-function','programmer-keypad','programmer-bitflip','bitwise','bitshift','graph-select',"
@@ -427,6 +427,8 @@ def generate(addon: Path, content: Path):
     ET.SubElement(ET.SubElement(ui, "styles"), "include", {
         "src": "file://{resources}/styles/custom_game/calculator.css",
     })
+    if script:
+        ET.SubElement(ET.SubElement(ui, "scripts"), "include", src=script)
     surface = panel(ui, "Surface")
     root = panel(surface, "CalculatorRoot", "root")
     titlebar = panel(root, "Titlebar")
@@ -461,13 +463,14 @@ def generate(addon: Path, content: Path):
 
     ET.indent(ui)
     ET.ElementTree(ui).write(layout, encoding="unicode", short_empty_elements=False)
-    base_styles = (addon / "cs2/panorama.css").read_text(encoding="utf-8")
+    base_styles = (addon / "mods/panorama/panorama.css").read_text(encoding="utf-8")
+    plot_steps = controls["graphPlotSteps"]
     plot_colors = ["#4a4d56", "#969ba5", "#d6ab51", *controls["graphColors"]]
     layers = ["grid", "axes", "trace", *map(str, range(len(controls["graphColors"])))]
     graph_styles = "\n".join(f"#graph_layer_{layer} Label {{ color: {color}; }}" for layer, color in zip(layers, plot_colors))
     graph_styles += "\n" + "\n".join(
-        f".Plot{axis.upper()}{index} {{ {axis}: {index / 2:g}%; }}"
-        for axis in ("x", "y") for index in range(201)
+        f".Plot{axis.upper()}{index} {{ {axis}: {index * 100 / plot_steps:g}%; }}"
+        for axis in ("x", "y") for index in range(plot_steps + 1)
     )
     graph_styles += "\n" + "\n".join(
         f".GraphBadge.Color{index} {{ background-color: {color}; }} .CurveLayer.Color{index} .CurveSegment {{ wash-color: {color}; }}"
@@ -478,20 +481,26 @@ def generate(addon: Path, content: Path):
         for index in range(controls["graphVectorSegments"])
     )
     graph_styles += "\n" + "\n".join(
-        f".CurveSegment.Length{index} {{ height: {index / 2:g}%; }}"
-        for index in range(1, 201)
+        f".CurveSegment.Length{index} {{ height: {index * 100 / plot_steps:g}%; }}"
+        for index in range(1, plot_steps // 2 + 1)
     )
+    # Panorama stretches a diagonal texture to each segment's bounding box.
+    # A choice of stroke weights keeps shallow segments from disappearing.
+    curves = set()
+    for direction, (start, end) in {"Rise": (64, 0), "Fall": (0, 64)}.items():
+        for stroke in controls["graphStrokeWidths"]:
+            name = f"curve-{direction.lower()}-{stroke}"
+            source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+            source += f'<path d="M0 {start} L64 {end}" stroke="white" stroke-width="{stroke}"/></svg>'
+            rasterize(source, images / (name + ".png"))
+            curves.add(name)
+            graph_styles += f'\n.CurveSegment.{direction}{stroke} {{ background-image: url("file://{{images}}/custom_game/calculator/{name}.png"); }}'
     styles.write_text(base_styles + "\n" + graph_styles + "\n" + theme_css(addon), encoding="utf-8")
     used_icons = {Path(node.get("src")).stem for node in ui.iter("Image")} & controls["icons"].keys()
     for name in sorted(used_icons):
         svg = controls["icons"][name]
         source = svg.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace("currentColor", "#ffffff")
         rasterize(source, images / (name + ".png"))
-    for name, (start, end) in {"curve-rise": (64, 0), "curve-fall": (0, 64)}.items():
-        source = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
-        source += f'<path d="M0 {start} L64 {end}" stroke="white" stroke-width="10" fill="none"/></svg>'
-        rasterize(source, images / (name + ".png"))
-        used_icons.add(name)
     mascot = (addon / "assets/themes/images/unicorn.svg").read_text(encoding="utf-8")
     rasterize(mascot, images / "unicorn-mascot.png", 256)
     used_icons.add("unicorn-mascot")
@@ -502,11 +511,11 @@ def generate(addon: Path, content: Path):
         name = f"theme-{ident}-logo"
         rasterize(logo, images / f"{name}.png", 128)
         textures.add(name)
-    for source in sorted((addon / "cs2/theme-surfaces").glob("*.png")):
+    for source in sorted((addon / "mods/panorama/theme-surfaces").glob("*.png")):
         name = "theme-" + source.name
         shutil.copyfile(source, images / name)
         textures.add(Path(name).stem)
-    return [f"panorama/images/custom_game/calculator/{name}_png.vtex_c" for name in sorted(used_icons | textures)]
+    return [f"panorama/images/custom_game/calculator/{name}_png.vtex_c" for name in sorted(used_icons | textures | curves)]
 
 
 def rasterize(svg, destination, size=64):

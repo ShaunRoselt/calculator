@@ -1,16 +1,16 @@
 import nerdamer from 'calculator-native-nerdamer';
-import { t } from '../scripts/i18n.js';
+import { t } from '../../scripts/i18n.js';
 import {
   analyzeGraphExpression, backspaceGraphExpression, clearGraphExpression, closeGraphExpressionAnalysis,
   commitGraphExpression, createGraphEvaluator, insertGraphToken, panGraph, removeGraphExpression,
   resetGraphViewport, selectGraphExpression, setGraphExpression, setGraphExpressionColor,
   setGraphExpressionLineStyle, setGraphMobileView, toggleGraphExpressionVisibility, zoomGraph,
-} from '../scripts/logic.js';
-import { state } from '../scripts/state.js';
-import { formatExpressionText } from '../scripts/utils.js';
+} from '../../scripts/logic.js';
+import { state } from '../../scripts/state.js';
+import { formatExpressionText } from '../../scripts/utils.js';
 import {
-  graphColors, graphColumns, graphGridSize, graphKeypad, graphListSize, graphRows,
-  graphTraceZones, graphVectorLayers, graphVectorSegments, scienceMenu,
+  graphColors, graphColumns, graphGridSize, graphKeypad, graphListSize, graphPlotSteps, graphRows,
+  graphStrokeWidths, graphTraceZones, graphVectorLayers, graphVectorSegments, scienceMenu,
 } from './layout-data.js';
 
 const width = graphColumns * 2;
@@ -128,8 +128,12 @@ function setPlotClass(session, panel, slot, value) {
   classes.set(key, value);
 }
 
+function plotStep(percent) {
+  return clamp(Math.round(percent * graphPlotSteps), 0, graphPlotSteps);
+}
+
 function plotPosition(axis, percent) {
-  return 'Plot' + axis.toUpperCase() + clamp(Math.round(percent * 200), 0, 200);
+  return 'Plot' + axis.toUpperCase() + plotStep(percent);
 }
 
 function updateGrid(session, viewport) {
@@ -169,6 +173,18 @@ function updateGrid(session, viewport) {
   }
 }
 
+function segmentStyle(rising, span, thickness) {
+  if (!span) return 'Level';
+  // Project the desired line width back onto the 64 × 64 diagonal texture.
+  // The graph occupies about 1450 × 1000 units on a 1080p Panorama canvas.
+  const width = 1450 / graphVectorSegments;
+  const height = Math.max(2, 1000 * span / graphPlotSteps);
+  const target = thickness * 64 / Math.SQRT2 * Math.hypot(1 / width, 1 / height);
+  const stroke = graphStrokeWidths.reduce((best, value) =>
+    Math.abs(value - target) < Math.abs(best - target) ? value : best);
+  return (rising ? 'Rise' : 'Fall') + stroke;
+}
+
 function updateNativeCurves(session, graph) {
   const { cls } = session.port;
   const { xMin, xMax, yMin, yMax } = graph.viewport;
@@ -204,12 +220,12 @@ function updateNativeCurves(session, graph) {
         (expression.lineStyle !== 'dot' || index % 2 === 0);
       cls(segment, 'Hidden', !show);
       if (show) {
-        const upper = clamp(Math.min(previous, current), 0, 1);
-        const lower = clamp(Math.max(previous, current), 0, 1);
-        const thickness = Math.round((lower - upper) * 200);
-        setPlotClass(session, segment, 'y', plotPosition('y', upper));
-        setPlotClass(session, segment, 'height', thickness ? 'Length' + thickness : '');
-        setPlotClass(session, segment, 'slope', thickness ? (current < previous ? 'Rise' : 'Fall') : 'Level');
+        // Round endpoints first so adjacent segments always meet at the same coordinate.
+        const top = plotStep(Math.min(previous, current));
+        const span = plotStep(Math.max(previous, current)) - top;
+        setPlotClass(session, segment, 'y', 'PlotY' + top);
+        setPlotClass(session, segment, 'height', span ? 'Length' + span : '');
+        setPlotClass(session, segment, 'slope', segmentStyle(current < previous, span, graph.lineThickness));
         cls(segment, 'Thick', graph.lineThickness >= 3);
       }
       valid ||= current !== null;

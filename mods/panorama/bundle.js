@@ -1,10 +1,10 @@
 import { pathToFileURL } from 'node:url';
 import { readdir, readFile } from 'node:fs/promises';
-import * as currencies from '../scripts/currencyData.js';
-import { getCurrentLocale, getSupportedLanguages, useLoadedTranslations } from '../scripts/i18n.js';
-import { getSettingsLanguageOptions } from '../scripts/Views/Settings.js';
+import * as currencies from '../../scripts/currencyData.js';
+import { getCurrentLocale, getSupportedLanguages, useLoadedTranslations } from '../../scripts/i18n.js';
+import { getSettingsLanguageOptions } from '../../scripts/Views/Settings.js';
 
-const [esbuildPath, output] = process.argv.slice(2);
+const [esbuildPath, output, game] = process.argv.slice(2);
 const { build } = await import(pathToFileURL(esbuildPath));
 
 const currencyConstants = Object.entries(currencies)
@@ -30,7 +30,7 @@ export function getCurrencyDetails(name) {
 }
 `;
 
-const languageDirectory = new URL('../assets/i18n/', import.meta.url);
+const languageDirectory = new URL('../../assets/i18n/', import.meta.url);
 const nativeSections = ['common', 'converter', 'errors', 'date', 'graph', 'history', 'memory',
   'navigation', 'programmer', 'calculator', 'settings', 'modes', 'categories', 'units', 'currencies'];
 const languageFiles = (await readdir(languageDirectory)).filter((name) => name.endsWith('.json'));
@@ -40,7 +40,7 @@ const languages = Object.fromEntries(await Promise.all(languageFiles.map(async (
 })));
 const documentFiles = { readme: 'README.md', release: 'RELEASE-NOTES.md', license: 'LICENSE' };
 const documents = Object.fromEntries(await Promise.all(Object.entries(documentFiles).map(async ([id, resource]) => {
-  const source = await readFile(new URL('../' + resource, import.meta.url), 'utf8');
+  const source = await readFile(new URL('../../' + resource, import.meta.url), 'utf8');
   return [id, source.trim().split(/\r?\n/).map(line => line.replace(/^#+ /, ''))];
 })));
 const dateFormats = {};
@@ -78,20 +78,20 @@ for (const locale of dateLocales) {
   }
   dateFormats[locale] = { digits, styles };
 }
-const nerdamerDirectory = new URL('../assets/vendor/nerdamer/', import.meta.url);
+const nerdamerDirectory = new URL('../../assets/vendor/nerdamer/', import.meta.url);
 const [nerdamerSource, nerdamerLicense, decimalLicense] = await Promise.all(
   ['bundle.js', 'LICENSE.txt', 'Decimal.js.LICENSE.txt'].map((name) => readFile(new URL(name, nerdamerDirectory), 'utf8')),
 );
 
 await build({
-  entryPoints: ['cs2/controller.js'],
+  entryPoints: [`mods/${game}/controller.js`],
   bundle: true,
-  format: 'esm',
+  format: game === 'dota2' ? 'iife' : 'esm',
   platform: 'neutral',
   target: 'es2022',
   external: ['cs_script/*'],
   define: { 'import.meta.url': '"file:///calculator/scripts/controller.js"' },
-  inject: ['cs2/browser-compat.js'],
+  inject: ['mods/panorama/browser-compat.js'],
   charset: 'utf8',
   outfile: output,
   plugins: [{

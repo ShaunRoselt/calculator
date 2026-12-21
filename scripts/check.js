@@ -9,7 +9,7 @@ function walk(directory) {
   });
 }
 
-const files = ['service-worker.js', ...['scripts', 'electron', 'marketing', 'assets/logos', 'test'].flatMap(walk)];
+const files = ['service-worker.js', ...['scripts', 'electron', 'marketing', 'assets/logos', 'mods', 'test'].flatMap(walk)];
 for (const file of files.sort()) {
   execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
 }

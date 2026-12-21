@@ -69,7 +69,7 @@ def theme_css(addon):
         return {**inherited, **dict(re.findall(r"(--[\w-]+)\s*:\s*([^;]+);", source))}
 
     rules = []
-    surfaces = addon / "cs2/theme-surfaces"
+    surfaces = addon / "mods/panorama/theme-surfaces"
 
     def texture(name):
         return f'background-image: url("file://{{images}}/custom_game/calculator/theme-{name}.png"); background-size: 100% 100%;'

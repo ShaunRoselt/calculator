@@ -442,8 +442,6 @@ Button:hover { brightness: 1.13; }
     background-size: 100% 100%;
     background-repeat: no-repeat;
 }
-.CurveSegment.Rise { background-image: url("file://{images}/custom_game/calculator/curve-rise.png"); }
-.CurveSegment.Fall { background-image: url("file://{images}/custom_game/calculator/curve-fall.png"); }
 .CurveSegment.Level { height: 2px; background-color: #ffffff; }
 .CurveSegment.Thick.Level { height: 3px; }
 .GraphLayer { width: 100%; flow-children: down; vertical-align: center; }

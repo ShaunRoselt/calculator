@@ -36,3 +36,5 @@ Saves/
 # Ignore final distribution builds
 /Final dist/
 
+test/prompts.md
+test/tasks.md

@@ -1,20 +1,19 @@
-import { Console, CSMoveType, CustomHudLayout, Instance } from 'cs_script/point_script';
-import { CONVERTER_MODE_TO_CATEGORY, getCurrencyDetails, getModeMeta, getUnitLabel } from '../scripts/config.js';
-import { t } from '../scripts/i18n.js';
+import { CONVERTER_MODE_TO_CATEGORY, getCurrencyDetails, getModeMeta, getUnitLabel } from '../../scripts/config.js';
+import { t } from '../../scripts/i18n.js';
 import {
   applyCalculatorValue, commitConverterHistory, commitDateHistory, computeDateResults, formatBigInt,
   getConverterDisplayValue, getProgrammerBitValue, getProgrammerCurrentValue,
   getProgrammerWordSizeBits, getUnitsForCategory, handleAction, handleConverterKeypad,
   handleMemoryOperation, isProgrammerDigitAllowed, recallHistory, recallMemory,
   resetConverterUnits, setConverterActiveField, syncConverterValues, updateMemoryItem,
-} from '../scripts/logic.js';
+} from '../../scripts/logic.js';
 import {
   getHistoryCollection, getMemoryCollection, hydrateState, persistCollections,
   replaceHistoryCollection, replaceMemoryCollection, state,
-} from '../scripts/state.js';
-import { formatExpressionText, formatNumber } from '../scripts/utils.js';
-import { formatShortDate } from '../scripts/Views/DateCalculator.js';
-import { getConverterReferenceEntries } from '../scripts/Views/UnitConverter.js';
+} from '../../scripts/state.js';
+import { formatExpressionText, formatNumber } from '../../scripts/utils.js';
+import { formatShortDate } from '../../scripts/Views/DateCalculator.js';
+import { getConverterReferenceEntries } from '../../scripts/Views/UnitConverter.js';
 import { useCollections } from './browser-compat.js';
 import {
   bases, bitwiseKeys, collectionSize, converterKeypad, currencyKeypad, keys, memoryKeys, modes, navigationGroups,
@@ -27,7 +26,6 @@ import {
 } from './native-options.js';
 
 const initialState = JSON.stringify(state);
-const sessions = new Map();
 const dateFields = {
   difference: ['from', 'to'],
   shift: ['baseDate', 'years', 'months', 'days'],
@@ -36,11 +34,6 @@ const dateGroup = () => state.date.mode === 'difference' ? 'difference' : 'shift
 const dateLabel = (field) => t('date.' + (field === 'baseDate' ? 'from' : field));
 const views = ['standard', 'scientific', 'programmer', 'date', 'converter', 'graphing', 'settings'];
 const calculatorModes = Object.keys(keys);
-const activeHud = () => {
-  const layout = Instance.FindEntitiesByName('calculator_hud')[0];
-  return layout instanceof CustomHudLayout ? layout : undefined;
-};
-
 function withSession(session, action) {
   Object.assign(state, session.state);
   useCollections(session.storage);
@@ -383,23 +376,6 @@ function rememberCalculatorChange(session, before) {
   session.redo.length = 0;
 }
 
-function lockMovement(session, pawn) {
-  if (!pawn?.IsAlive()) return;
-  const moveType = pawn.GetMoveType();
-  if (moveType === CSMoveType.NONE) return;
-  session.movementLock = { pawn, moveType };
-  pawn.SetMoveType(CSMoveType.NONE);
-}
-
-function unlockMovement(session) {
-  if (!session.movementLock) return;
-  const { pawn, moveType } = session.movementLock;
-  session.movementLock = null;
-  if (pawn.IsValid() && pawn.IsAlive() && pawn.GetMoveType() === CSMoveType.NONE) {
-    pawn.SetMoveType(moveType);
-  }
-}
-
 function clicked(session, id) {
   if (id === 'close_map_ui') {
     session.open = false;
@@ -409,7 +385,6 @@ function clicked(session, id) {
     session.document = null;
     session.collectionsOpen = false;
     session.port.capture(false);
-    unlockMovement(session);
     return;
   }
   if (clickOptions(session, id)) return;
@@ -432,132 +407,66 @@ function clicked(session, id) {
   } else if (state.mode !== 'settings') clickConverter(session, id);
 }
 
-let saved = {};
-try {
-  const data = JSON.parse(Instance.GetSaveData() || '{}');
-  if (data && typeof data === 'object' && !Array.isArray(data)) saved = data;
-} catch (error) {
-  Console.Log('Roselt Calculator save read error: ' + error);
+
+export function createSession(port, record = {}) {
+  const session = {
+    port,
+    storage: new Map(Array.isArray(record?.storage) ? record.storage : []),
+    state: JSON.parse(initialState),
+    open: false, navigation: false, traceX: null,
+    undo: [], redo: [], collectionType: 'history',
+  };
+  withSession(session, () => {
+    hydrateState();
+    if (record?.light && state.settings.theme === 'system') selectTheme('light');
+  });
+  return session;
 }
 
-function save(session) {
-  const record = JSON.stringify({ storage: [...session.storage] });
-  if (saved[session.key] === record) return;
-  saved[session.key] = record;
-  try {
-    Instance.SetSaveData(JSON.stringify(saved));
-  } catch (error) {
-    Console.Log('Roselt Calculator save write error: ' + error);
-  }
-}
-
-function open(player) {
-  if (!player || player.IsBot()) return;
-  const slot = player.GetPlayerSlot();
-  const hud = activeHud();
-  if (!hud) return;
-  let session = sessions.get(slot);
-  if (!session) {
-    const key = 'player:' + player.GetPlayerName();
-    let record;
-    try { record = JSON.parse(saved[key]); } catch { record = {}; }
-    const storage = new Map(Array.isArray(record?.storage) ? record.storage : []);
-    const cache = new Map();
-    const change = (key, value, apply) => {
-      if (cache.get(key) === value) return;
-      apply(value);
-      cache.set(key, value);
-    };
-    const port = {
-      cls: (id, name, value) => change(id + ':' + name, value,
-        (flag) => hud.SetHasClassForPlayer(slot, id, name, flag)),
-      text: (id, value) => change(id + ':text', String(value),
-        (text) => hud.SetDialogVariableStringForPlayer(slot, id, 'text', text)),
-      capture: (value) => hud.SetInputCaptureEnabled(slot, value),
-    };
-    session = {
-      key, port, storage, state: JSON.parse(initialState),
-      open: true, navigation: false,
-      traceX: null,
-      undo: [], redo: [],
-      collectionType: 'history',
-    };
-    sessions.set(slot, session);
-    withSession(session, () => {
-      hydrateState();
-      if (record?.light && state.settings.theme === 'system') selectTheme('light');
-    });
-    Console.Log('Roselt Calculator HUD ready for ' + player.GetPlayerName());
-  }
+export function show(session) {
   session.open = true;
   session.port.capture(true);
-  lockMovement(session, player.GetPlayerPawn());
   withSession(session, () => updateHud(session));
 }
 
-Instance.OnActivate(() => {
-  for (const [name, value] of Object.entries({
-    mp_team_intro_time: 0, mp_ignore_round_win_conditions: 1, mp_freezetime: 0,
-    bot_quota: 0, mp_warmup_pausetimer: 1, mp_autoteambalance: 0,
-  })) Console.SetConvar(name, value);
-  Console.Log('Roselt Calculator map initialized');
-  for (const player of Instance.GetAllPlayerControllers()) open(player);
-});
+export function click(session, id) {
+  if (!session.open) return;
+  withSession(session, () => {
+    if (keys[state.mode]) trackCalculatorClick(session, id);
+    else clicked(session, id);
+    updateHud(session);
+  });
+}
 
-Instance.OnPlayerActivate(({ player }) => {
-  if (!player.IsBot()) player.JoinTeam(2);
-  open(player);
-});
-Instance.OnPlayerReset(({ player: pawn }) => {
-  const session = sessions.get(pawn.GetPlayerController()?.GetPlayerSlot());
-  if (session?.open) lockMovement(session, pawn);
-});
-Instance.OnPlayerDisconnect(({ playerSlot }) => sessions.delete(playerSlot));
-Instance.OnPlayerChat(({ player, text }) => {
-  if (player.IsBot()) return;
-  if (/^[!/](calculator|calc)$/i.test(text.trim())) open(player);
-  const shortcut = /^[!/](undo|redo|hidecalculator)$/i.exec(text.trim())?.[1]?.toLowerCase();
-  const current = sessions.get(player.GetPlayerSlot());
-  if (shortcut && current?.open) {
-    withSession(current, () => {
-      if (shortcut === 'hidecalculator') clicked(current, 'close_map_ui');
-      else if (keys[state.mode]) trackCalculatorClick(current, shortcut);
-      updateHud(current);
+export function command(session, input) {
+  const text = input.trim();
+  if (/^[!/](calculator|calc)$/i.test(text)) return show(session);
+  const plot = /^[!/]plot\s+(.+)$/i.exec(text);
+  if (plot) {
+    if (!session.open) show(session);
+    withSession(session, () => {
+      session.navigation = false;
+      session.picker = null;
+      session.editor = null;
+      session.calendar = null;
+      setMode(session, 'graphing');
+      plotGraphExpression(plot[1]);
+      updateHud(session);
     });
-    save(current);
+    return;
   }
-  const pasted = /^[!/]paste\s+(.+)$/i.exec(text.trim());
-  if (pasted && current?.open) {
-    withSession(current, () => {
-      if (!keys[state.mode]) return;
+  if (!session.open) return;
+  if (/^[!/]hidecalculator$/i.test(text)) return click(session, 'close_map_ui');
+  if (!keys[session.state.mode]) return;
+  const shortcut = /^[!/](undo|redo)$/i.exec(text);
+  if (shortcut) return click(session, shortcut[1].toLowerCase());
+  const pasted = /^[!/]paste\s+(.+)$/i.exec(text);
+  if (pasted) {
+    withSession(session, () => {
       const before = calculatorSnapshot();
       if (!applyCalculatorValue(pasted[1])) return;
-      rememberCalculatorChange(current, before);
-      updateHud(current);
+      rememberCalculatorChange(session, before);
+      updateHud(session);
     });
-    save(current);
   }
-  const plot = /^[!/]plot\s+(.+)$/i.exec(text.trim());
-  if (!plot) return;
-  open(player);
-  const session = sessions.get(player.GetPlayerSlot());
-  if (!session) return;
-  withSession(session, () => {
-    session.picker = null;
-    session.editor = null;
-    session.calendar = null;
-    setMode(session, 'graphing');
-    plotGraphExpression(plot[1]);
-    updateHud(session);
-  });
-});
-Instance.OnCustomHudClicked(({ player, layout, buttonId }) => {
-  const session = sessions.get(player.GetPlayerSlot());
-  if (layout !== activeHud() || !session?.open) return;
-  withSession(session, () => {
-    if (keys[state.mode]) trackCalculatorClick(session, buttonId);
-    else clicked(session, buttonId);
-    updateHud(session);
-  });
-  save(session);
-});
+}

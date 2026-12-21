@@ -53,6 +53,7 @@
       "!flatpak{,/**/*}",
       "!.flatpak-builder{,/**/*}",
       "!marketing{,/**/*}",
+      "!mods{,/**/*}",
       "!docs{,/**/*}",
       "!test{,/**/*}",
       "!Saves{,/**/*}",

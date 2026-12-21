@@ -1,11 +1,11 @@
 import {
   CONVERTER_MODE_TO_CATEGORY, CURRENCY_OPTIONS, MODE_META, NAVIGATION_GROUPS, PROGRAMMER_BUTTONS, SCIENTIFIC_BUTTONS,
   STANDARD_BUTTONS, UNIT_CATEGORIES,
-} from '../scripts/config.js';
-import { CURRENCY_KEYPAD, GENERIC_CONVERTER_KEYPAD } from '../scripts/Views/UnitConverter.js';
-import { GRAPHING_KEYPAD_ROWS } from '../scripts/Views/GraphingCalculator/GraphingCalculator.js';
-import { getSupportedLanguages } from '../scripts/i18n.js';
-import themeManifest from '../assets/themes/data/index.json' with { type: 'json' };
+} from '../../scripts/config.js';
+import { CURRENCY_KEYPAD, GENERIC_CONVERTER_KEYPAD } from '../../scripts/Views/UnitConverter.js';
+import { GRAPHING_KEYPAD_ROWS } from '../../scripts/Views/GraphingCalculator/GraphingCalculator.js';
+import { getSupportedLanguages } from '../../scripts/i18n.js';
+import themeManifest from '../../assets/themes/data/index.json' with { type: 'json' };
 
 const button = (label, action, value = '', tone = 'function') => ({ label, action, value, tone });
 
@@ -56,6 +56,9 @@ export const graphGridSize = 23;
 export const graphTraceZones = 41;
 export const graphVectorLayers = 4;
 export const graphVectorSegments = 100;
+// Panorama positions use precompiled CSS classes shared by both games.
+export const graphPlotSteps = 1000;
+export const graphStrokeWidths = [6, 9, 13, 19, 28, 42, 63];
 export const graphColors = [
   '#107c10', '#0063b1', '#e81123', '#8a8886', '#00b7c3', '#6600cc', '#00cc6a',
   '#008055', '#58595b', '#e3008c', '#b31564', '#ffb900', '#f7630c', '#8e562e', '#000000',

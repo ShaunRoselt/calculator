@@ -1,0 +1,26 @@
+/* Dota scales Panorama from a 1080-unit canvas, even at 720p. */
+.CalculatorRoot .Key .ButtonText { font-size: 24px; }
+.CalculatorRoot .MemoryKey .ButtonText { font-size: 18px; }
+.CalculatorRoot .NavigationItem .ButtonText, .CalculatorRoot .CollectionTab .ButtonText { font-size: 19px; }
+.CalculatorRoot .Title { font-size: 24px; }
+.CalculatorRoot .Icon { width: 21px; height: 21px; }
+
+/* Dota compounds percentage maximums inside flowing panels. Keep the
+   sidebars and date selectors at their intended logical widths. */
+.CalculatorRoot .GraphEditor { width: 460px; min-width: 460px; max-width: 460px; }
+.CalculatorRoot .ProgrammerBases { min-width: 340px; width: 340px; max-width: 340px; }
+.CalculatorRoot .DateOffset { min-width: 110px; width: 110px; max-width: 110px; }
+.CalculatorRoot .BaseButton Label, .CalculatorRoot .BitButton .ButtonText { font-size: 17px; }
+.CalculatorRoot .BitPosition { font-size: 14px; }
+.CalculatorRoot.Light .NavigationItem .ButtonText, .CalculatorRoot.Light .BaseButton Label,
+.CalculatorRoot.Light .CollectionExpression, .CalculatorRoot.Light .BitPosition,
+.CalculatorRoot.Light .ConversionUnitMeta, .CalculatorRoot.Light .ConversionSymbol { color: #494d54; }
+.CalculatorRoot.Light .NavigationItem.Selected .ButtonText { color: #0b5689; }
+.CalculatorRoot.Light .BitButton.On .ButtonText { color: #0f6cbd; }
+.CalculatorRoot.Light .GraphTool { background-color: #ededed; }
+.CalculatorRoot.Light .GraphTool.Selected { background-color: #dcebf8; }
+.CalculatorRoot.Light .ScientificOptions, .CalculatorRoot.Light .GraphSettingsPopup { background-color: #e3e5e8; }
+.CalculatorRoot.Light .ScientificOptions .Compact { background-color: #ffffff; }
+.CalculatorRoot.Light .PreferenceSymbol, .CalculatorRoot.Light .TogglePill { background-color: #e0e5eb; color: #24262a; }
+.CalculatorRoot.Light .SettingsLink .ButtonText { color: #0b689b; }
+.CalculatorRoot.Light .SettingsLogo { background-color: #424853; border-radius: 5px; }

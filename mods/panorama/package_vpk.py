@@ -1,4 +1,4 @@
-"""Package a standalone Source 2 map VPK with inline data and checksums."""
+"""Package a standalone Source 2 VPK with inline data and checksums."""
 
 from collections import defaultdict
 from hashlib import md5

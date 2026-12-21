@@ -1,0 +1,11 @@
+"AddonInfo"
+{
+    "maps" "test_basic"
+    "IsPlayable" "1"
+    "HeroGuidesSupported" "0"
+    "PenaltiesEnabled" "0"
+    "test_basic"
+    {
+        "MaxPlayers" "1"
+    }
+}

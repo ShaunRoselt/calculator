@@ -1,13 +1,13 @@
-import themeManifest from '../assets/themes/data/index.json';
+import themeManifest from '../../assets/themes/data/index.json';
 import translations from 'calculator-native-languages';
 import languageOptions from 'calculator-native-language-options';
 import documents from 'calculator-native-documents';
-import { APP_INFO, getCurrencyDetails, getCurrencyName, getModeMeta, getUnitLabel } from '../scripts/config.js';
-import { getCurrentLocale, t, useLoadedTranslations } from '../scripts/i18n.js';
-import { commitConverterHistory, commitDateHistory, computeDateResults, getUnitsForCategory, syncConverterValues } from '../scripts/logic.js';
-import { persistLanguage, persistRepeatEquals, persistTheme, state } from '../scripts/state.js';
-import { toDateInputValue } from '../scripts/utils.js';
-import { getDatePickerCells } from '../scripts/Views/DateCalculator.js';
+import { APP_INFO, getCurrencyDetails, getCurrencyName, getModeMeta, getUnitLabel } from '../../scripts/config.js';
+import { getCurrentLocale, t, useLoadedTranslations } from '../../scripts/i18n.js';
+import { commitConverterHistory, commitDateHistory, computeDateResults, getUnitsForCategory, syncConverterValues } from '../../scripts/logic.js';
+import { persistLanguage, persistRepeatEquals, persistTheme, state } from '../../scripts/state.js';
+import { toDateInputValue } from '../../scripts/utils.js';
+import { getDatePickerCells } from '../../scripts/Views/DateCalculator.js';
 import { modes, pickerRows } from './layout-data.js';
 
 const themes = themeManifest.themes.map(({ id, label }) => ({ value: id, label }));
@@ -301,7 +301,9 @@ export function editGraphBounds(session, field) {
       return Math.abs(number) <= 1000000 && newViewport.xMax - newViewport.xMin >= 0.001 &&
         newViewport.yMax - newViewport.yMin >= 0.001 ? number : null;
     };
-    numberEditor(session, t('graph.' + field), viewport[field], parse, (number) => {
+    // Keep zoom rounding noise and exponential notation out of the decimal editor.
+    const initial = viewport[field].toFixed(9).replace(/\.?0+$/, '');
+    numberEditor(session, t('graph.' + field), initial, parse, (number) => {
       viewport[field] = number;
       state.graphing.isManualAdjustment = true;
     }, 'Enter a finite value that keeps minimum below maximum.');

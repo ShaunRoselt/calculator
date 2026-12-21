@@ -4,7 +4,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-ADDON = Path(__file__).resolve().parents[1]
+ADDON = Path(__file__).resolve().parents[2]
 PUBLIC_FILES = {
     "app.html", "index.html", "manifest.json", "package.json", "pIqaD-qolqoS.ttf",
     "service-worker.js", "themes.html", "updates.html",

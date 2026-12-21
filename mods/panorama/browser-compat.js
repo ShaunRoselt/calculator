@@ -1,4 +1,4 @@
-import english from '../assets/i18n/en.json';
+import english from '../../assets/i18n/en.json';
 import dateFormats from 'calculator-native-dates';
 
 // The native calculator shares the web model, with narrow adapters for the

@@ -5,7 +5,7 @@ import {
   getConverterDisplayValue, getProgrammerBitValue, getProgrammerCurrentValue,
   getProgrammerWordSizeBits, getUnitsForCategory, handleAction, handleConverterKeypad,
   handleMemoryOperation, isProgrammerDigitAllowed, recallHistory, recallMemory,
-  resetConverterUnits, setConverterActiveField, syncConverterValues, updateMemoryItem,
+  resetConverterUnits, setConverterActiveField, syncConverterValues, updateMemoryItem, onCalculatorActivity,
 } from '../../scripts/logic.js';
 import {
   getHistoryCollection, getMemoryCollection, hydrateState, persistCollections,
@@ -15,6 +15,7 @@ import { formatExpressionText, formatNumber } from '../../scripts/utils.js';
 import { formatShortDate } from '../../scripts/Views/DateCalculator.js';
 import { getConverterReferenceEntries } from '../../scripts/Views/UnitConverter.js';
 import { useCollections } from './browser-compat.js';
+import { clickAwards, initAwards, showAwards } from './native-achievements.js';
 import {
   bases, bitwiseKeys, collectionSize, converterKeypad, currencyKeypad, keys, memoryKeys, modes, navigationGroups,
   scienceKeys, scienceMenu, scientificShift,
@@ -32,15 +33,18 @@ const dateFields = {
 };
 const dateGroup = () => state.date.mode === 'difference' ? 'difference' : 'shift';
 const dateLabel = (field) => t('date.' + (field === 'baseDate' ? 'from' : field));
-const views = ['standard', 'scientific', 'programmer', 'date', 'converter', 'graphing', 'settings'];
+const views = ['standard', 'scientific', 'programmer', 'date', 'converter', 'graphing', 'settings', 'achievements'];
+const secondary = mode => mode === 'settings' || mode === 'achievements';
 const calculatorModes = Object.keys(keys);
 function withSession(session, action) {
   Object.assign(state, session.state);
   useCollections(session.storage);
   useCalculatorLanguage();
+  onCalculatorActivity(session.track);
   try {
     return action();
   } finally {
+    onCalculatorActivity(null);
     session.state = { ...state };
   }
 }
@@ -59,12 +63,15 @@ function updateHud(session) {
   updateOptionsHud(session);
   cls('root', 'Hidden', !session.open);
   cls('mode_menu', 'Hidden', !session.navigation);
-  cls('navigation', 'Hidden', mode === 'settings');
-  cls('settings_back', 'Hidden', mode !== 'settings');
+  cls('navigation', 'Hidden', secondary(mode));
+  cls('settings_back', 'Hidden', !secondary(mode));
+  cls('mode_achievements', 'Hidden', !session.awards.visible);
+  cls('mode_achievements', 'Selected', mode === 'achievements');
+  if (mode === 'achievements') showAwards(session);
   for (const group of navigationGroups) text('navigation_group_' + group.key, t('navigation.groups.' + group.key).toUpperCase());
   for (const item of modes) cls('mode_' + item, 'Selected', item === mode);
   for (const name of views) cls('view_' + name, 'Hidden', view !== name);
-  const hasCollections = mode !== 'graphing' && mode !== 'settings';
+  const hasCollections = mode !== 'graphing' && !secondary(mode);
   cls('collections', 'Hidden', !hasCollections);
   cls('collections', 'DrawerOpen', session.collectionsOpen === true);
   cls('collections_open', 'Hidden', !hasCollections);
@@ -224,7 +231,10 @@ function setMode(session, mode) {
   session.collectionType = 'history';
   session.programmerMenu = null;
   if (mode === state.mode) return;
-  if (mode !== 'settings') state.lastNonSettingsMode = mode;
+  if (!secondary(mode)) {
+    state.lastNonSettingsMode = mode;
+    session.track('modes', mode);
+  }
   state.mode = mode;
   if (mode === 'date') computeDateResults();
   if (Object.hasOwn(CONVERTER_MODE_TO_CATEGORY, mode)) {
@@ -277,9 +287,13 @@ function clickCalculator(session, mode, id) {
     const key = mode === 'scientific' && calc.isShifted ? scientificShift[index] ?? normal : normal;
     if (mode === 'scientific' && index === 0) handleAction('toggle-shift');
     else if (mode !== 'standard' && index === 3) handleAction(hasEntry(calc) ? 'clear-entry' : 'clear-all');
-    else handleAction(key.action, key.value);
+    else {
+      handleAction(key.action, key.value);
+      if (key.action === 'constant') session.track('hit', key.value === 'pi' ? 14 : 15);
+    }
   } else if (id.startsWith(mode + '_memory_') && memoryKeys[index]) {
     if (index === 0) {
+      if (getMemoryCollection().length) session.track('hit', 73);
       replaceMemoryCollection([]);
       persistCollections();
     } else handleMemoryOperation(memoryKeys[index][1]);
@@ -309,6 +323,7 @@ function clickCalculator(session, mode, id) {
     }
     else if (id.startsWith('bit_') && calc.isBitFlipChecked && index >= 0 && index < getProgrammerWordSizeBits()) {
       handleAction('flip-bit', index);
+      session.track('hit', 70);
     } else if (id.startsWith('bitwise_') && bitwiseKeys[index]) {
       const [, value] = bitwiseKeys[index];
       handleAction(value === 'not' ? 'programmer-unary' : 'operator', value);
@@ -352,6 +367,8 @@ function trackCalculatorClick(session, id) {
   if (id === 'undo' || id === 'redo') {
     const snapshot = session[id].pop();
     if (!snapshot) return;
+    if (id === 'undo') session.track('undos');
+    else session.track('hit', 75);
     session[id === 'undo' ? 'redo' : 'undo'].push(before);
     setMode(session, snapshot.mode);
     for (const { mode, calculator, history, memory } of snapshot.calculators) {
@@ -361,7 +378,15 @@ function trackCalculatorClick(session, id) {
     }
     persistCollections();
   } else {
+    const mode = before.mode;
+    const option = mode === 'scientific' ? 'angle' : mode === 'programmer' ? 'wordSize' : null;
+    const previous = option && state[mode][option];
     clicked(session, id);
+    if (option && state.mode === mode) {
+      const type = mode === 'scientific' ? 'angles' : 'sizes';
+      session.track(type, previous);
+      if (state[mode][option] !== previous) session.track(type, state[mode][option]);
+    }
     rememberCalculatorChange(session, before);
   }
 }
@@ -388,12 +413,14 @@ function clicked(session, id) {
     return;
   }
   if (clickOptions(session, id)) return;
+  if (clickAwards(session, id)) return;
   if (id === 'navigation') {
     session.navigation = !session.navigation;
     session.collectionsOpen = false;
   }
   else if (id === 'navigation_close' || id === 'navigation_scrim') session.navigation = false;
   else if (id === 'settings_back') setMode(session, state.lastNonSettingsMode);
+  else if (id === 'mode_achievements' && session.awards.visible) setMode(session, 'achievements');
   else if (id === 'collections_open') session.collectionsOpen = !session.collectionsOpen;
   else if (id === 'collections_close' || id === 'collections_scrim') session.collectionsOpen = false;
   else if (id.startsWith('mode_') && modes.includes(id.slice(5))) setMode(session, id.slice(5));
@@ -404,7 +431,7 @@ function clicked(session, id) {
     if (id.startsWith('graph_bound_')) editGraphBounds(session, id.slice(12));
     else if (id === 'graph_theme') openGraphTheme(session);
     else clickGraph(session, id);
-  } else if (state.mode !== 'settings') clickConverter(session, id);
+  } else if (!secondary(state.mode)) clickConverter(session, id);
 }
 
 
@@ -416,8 +443,10 @@ export function createSession(port, record = {}) {
     open: false, navigation: false, traceX: null,
     undo: [], redo: [], collectionType: 'history',
   };
+  initAwards(session);
   withSession(session, () => {
     hydrateState();
+    session.track('modes', state.mode);
     if (record?.light && state.settings.theme === 'system') selectTheme('light');
   });
   return session;
@@ -460,11 +489,20 @@ export function command(session, input) {
   if (!keys[session.state.mode]) return;
   const shortcut = /^[!/](undo|redo)$/i.exec(text);
   if (shortcut) return click(session, shortcut[1].toLowerCase());
-  const pasted = /^[!/]paste\s+(.+)$/i.exec(text);
-  if (pasted) {
+  if (/^[!/]copy$/i.test(text)) {
+    const calc = session.state[session.state.mode];
+    if (!calc.error) {
+      session.clipboard = calc.display;
+      session.track('hit', 77);
+    }
+    return;
+  }
+  const pasted = /^[!/]paste(?:\s+(.+))?$/i.exec(text);
+  if (pasted && (pasted[1] || session.clipboard)) {
     withSession(session, () => {
       const before = calculatorSnapshot();
-      if (!applyCalculatorValue(pasted[1])) return;
+      if (!applyCalculatorValue(pasted[1] || session.clipboard)) return;
+      session.track('hit', 76);
       rememberCalculatorChange(session, before);
       updateHud(session);
     });

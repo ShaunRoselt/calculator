@@ -14,6 +14,8 @@ The add-on uses Dota's small `test_basic` map and a silent target dummy. The cal
 ## Use the calculator
 
 - Click the menu at top left to choose a mode. Settings is at the bottom.
+- Choose **Settings → Preferences → Achievements**, then go back and open **Achievements** above Settings in the menu. The menu entry starts hidden. All 100 achievements progress silently, even while hidden. Progress lasts for the current session. These awards are separate from Steam achievements.
+- Use `!copy` and then `!paste` in chat to reuse a number within this calculator session.
 - Use the on-screen keypad for calculations. In Graphing, enter an expression with the keypad and click the blue Enter key. Click the expression to access analysis, color and line style. Turn on tracing and click the plot to sample points.
 - Press Enter to open Dota chat. Type a command, then press Enter again to send it. Use `!undo`, `!redo` or `!paste 12.34` in calculator modes. Use `!plot sin(x)` to graph a function. Commands appear in game chat.
 - Use `!hidecalculator` to hide the calculator and `!calculator` to bring it back. To leave, hide the calculator, click Dota's top-left up arrow, then **Disconnect** or the power icon. Dota may show a seasonal item or first-run prompt before the dashboard.
@@ -36,4 +38,4 @@ Run `python3 mods/dota2/build.py` to install in `game/dota_addons/roselt_calcula
 
 Run `python3 mods/panorama/check_parity.py` to compare the CS2 and Dota layouts and controllers. The test checks the generated panels and runs the same actions against simulated game interfaces. It requires Python, Node.js, npm and `rsvg-convert`. It does not start either game or replace the installed addon.
 
-For in-game checks run `python3 mods/dota2/build.py --smoke`, then `./mods/dota2/launch.sh -condebug`. Look for `Roselt smoke PASS` and four `Roselt layout` passes in `game/dota/console.log`. Quit Dota and run the normal build again to remove the test driver. The test build never creates a Workshop package.
+For in-game checks run `python3 mods/dota2/build.py --smoke`, then `./mods/dota2/launch.sh -condebug`. Look for `Roselt smoke PASS` and five `Roselt layout` passes in `game/dota/console.log`. Quit Dota and run the normal build again to remove the test driver. The test build never creates a Workshop package.

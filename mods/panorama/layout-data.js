@@ -6,12 +6,19 @@ import { CURRENCY_KEYPAD, GENERIC_CONVERTER_KEYPAD } from '../../scripts/Views/U
 import { GRAPHING_KEYPAD_ROWS } from '../../scripts/Views/GraphingCalculator/GraphingCalculator.js';
 import { getSupportedLanguages } from '../../scripts/i18n.js';
 import themeManifest from '../../assets/themes/data/index.json' with { type: 'json' };
+export { achievements, achievementSets, achievementFilters, achievementIcons, achievementPreference } from '../../scripts/achievements.js';
 
 const button = (label, action, value = '', tone = 'function') => ({ label, action, value, tone });
 
 export const modes = ['standard', 'scientific', 'graphing', 'programmer', 'date', ...Object.keys(CONVERTER_MODE_TO_CATEGORY), 'settings'];
 export const modeLabel = (mode) => MODE_META[mode].label;
 export const navigationGroups = NAVIGATION_GROUPS;
+export const preferences = [
+  { setting: 'theme', symbol: '◐' },
+  { setting: 'language', symbol: 'A' },
+  { setting: 'repeatEquals', symbol: '=', control: 'repeat' },
+  { setting: 'achievements', symbol: '☆' },
+];
 export const collectionSize = 60;
 export const converterKeypad = GENERIC_CONVERTER_KEYPAD;
 export const currencyKeypad = CURRENCY_KEYPAD;

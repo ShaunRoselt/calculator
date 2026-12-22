@@ -1,0 +1,48 @@
+@font-face { font-family:Selawik; src:url(selawk.woff2); font-weight:300 500; }
+@font-face { font-family:Selawik; src:url(selawksb.woff2); font-weight:600; }
+@font-face { font-family:Selawik; src:url(selawkb.woff2); font-weight:700; }
+html, body { margin:0; width:100%; height:100%; background:#202126; overflow:hidden; }
+:where(*) {
+  position:relative; grid-area:1 / 1; box-sizing:border-box; min-height:0; min-width:0;
+  flex-shrink:0; align-self:start; justify-self:start; scrollbar-width:thin; scrollbar-color:#9ca0aa80 transparent;
+}
+:where(div, button) { display:grid; grid-template: minmax(0,1fr) / minmax(0,1fr); }
+:where(button) { appearance:none; padding:0; color:inherit; font:inherit; border:0; background:none; text-align:left; }
+label, img { pointer-events:none; user-select:none; }
+.Hidden, .CompactOnly, [hidden] { display:none !important; }
+.Light .Icon { filter:brightness(.12); }
+.AwardArt { filter:grayscale(1); }
+.Earned .AwardArt { filter:none; }
+.Titlebar, .Toolbar, .GraphGroupToolbar, .GraphExpressionActions, .ScientificOperatorToolbar { align-items:center; }
+.Titlebar > *, .GraphGroupToolbar > *, .ScientificOperatorToolbar > * { align-self:center; }
+.Key, .BitCell, .TraceZone { height:auto; align-self:stretch; }
+.KeySpacer { align-self:stretch; }
+.Flat.GlyphLabel > *, .DateTrigger > *, .DateRadio > * { align-self:center; }
+.CollectionClear, .CollectionRow > .Toolbar { align-self:end; }
+.CollectionBody, .GraphEntries, .NavigationScroll { flex:1 1 0; }
+.CollectionItem { align-items:end; }
+.CollectionExpression, .CollectionText { text-align:right; }
+.DisplayMascot, .ConversionKeys { left:auto; right:0; }
+.Drawer, .Overlay, .DateCalendarOverlay { z-index:10; }
+.Navigation, .OverlayCard, .DateCalendarCard { z-index:1; }
+.ScientificOptions, .GraphFunctionPopup, .DateModeMenu { z-index:3; }
+.ScrollOptions, .OverlayCard { flex-shrink:1; }
+.ScrollOptions { width:100%; }
+.PickerOption { width:calc(100% - 4px); }
+.UnitPickerOverlay .OverlayCard { max-height:min(50%, 100% - 46%); }
+.UnitPickerOverlay.ToPicker .OverlayCard { max-height:31%; }
+.UnitPickerOverlay.CurrencyPicker .OverlayCard { max-height:60%; }
+.SettingsPicker .OverlayCard { max-height:62%; }
+.ThemePicker .OverlayCard { max-height:74%; }
+.PickerOptionMeta { max-width:40%; }
+.PickerOption:has(.PickerOptionMeta:not(:empty)) .ButtonText { max-width:60%; }
+.ThemeGallery { flex-shrink:1; }
+.PlotLine, .PlotTick, .CurveSegment { position:absolute; }
+.CurveSegment { background-color:var(--tint); mask-size:100% 100%; }
+.CurveSegment.Level { mask-image:none; background-color:var(--tint); }
+.GraphKeypad { flex:none; }
+.ConversionInfo { align-self:stretch; }
+.GraphPlot, .Workspace, .GraphEditorBody, .Calculator { overflow:hidden; }
+.GraphSettingsPopup, .GraphZoom, .GraphSurfaceTools { z-index:2; }
+.GraphSettingsPopup { max-height:90%; overflow:auto; }
+.GraphSettingsPopup [id^="graph_bound_"] > label, #graph_thickness_label { white-space:pre; }

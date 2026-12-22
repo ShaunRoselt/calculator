@@ -1,0 +1,28 @@
+# Calculator game integrations
+
+## Web and game parity
+
+Update each applicable game alongside the web calculator. Reuse the definitions under [scripts](../scripts/) for modes, keys, converters, languages, themes and achievements. The mods use the same 100 achievements, eight sets, filters, artwork and menu preference. The web app and both Source 2 games also use the same event tracker. Keep [the Source 1 rules](source1/calculator/achievements.nut) in sync when the web rules change.
+
+1. Run `npm test` for web behavior and the comparison between the web and game menus and preferences.
+2. Run `python3 mods/panorama/check_parity.py` to exercise the generated CS2 and Dota 2 controllers and the Source 1 preview. This also tests tracking with the menu hidden and restoring a saved profile.
+3. Run `python3 -m mods.source1.tests` to compare the Squirrel implementation with the same controls, including achievement progress. See [setup](source1/README.md#build-and-test-the-shared-ui-without-a-game-installation).
+4. Rebuild each affected mod and check the changed screens in the game. Workshop uploads are separate from local builds.
+
+The **Check** job runs the web tests and the generated controller comparisons on pull requests and builds. It sets `ROSELT_CHAMBER_REFERENCE` to a temporary JSON file to include the full keypad and achievement replay. The Source 1 preview runs JavaScript. For the actual Squirrel implementation, run step 3 and test the chamber in Portal 2.
+
+## Code layout
+
+| Directory | What belongs here |
+| --- | --- |
+| [panorama](panorama/) | Layout, styles and JavaScript used in CS2 and Dota 2. The Source 1 build also reads these files to measure controls and compare results. |
+| [source1](source1/README.md) | Shared Squirrel calculator, screens, controls and build tools for Source 1 games. Start with [draw() in display.nut](source1/ui/display.nut). |
+| [portal2](portal2/README.md) | Portal 2 input, camera, sprite drawing and Workshop chamber packaging. |
+| [cs2](cs2/README.md) | CS2 map, bindings and Workshop build. |
+| [dota2](dota2/README.md) | Dota 2 custom game, bindings and Workshop build. |
+
+To change how a control looks across games, start with the [layout](panorama/build_ui.py) and [styles](panorama/panorama.css). For a Source 1 control that changes size or content while the calculator is running, check the corresponding [drawing and input bounds](source1/ui/) as well. Rebuild the chamber without `--cached` after editing the layout, styles, translations or artwork.
+
+The Portal 2 map contains its own scripts and artwork. Players only need the Workshop chamber. A future Source 1 integration can reuse the calculator and screens while supplying the game-specific functions described in the [Source 1 guide](source1/README.md#what-a-game-integration-supplies).
+
+The Settings reader uses [shared document text](panorama/documents.js) generated from the repository README, release notes and license. Rebuild all three mods when these files change. The Portal 2 build measures line breaks in the shared layout and packs the text into the chamber. Use the [in-game document test](portal2/README.md) to check scrolling and clipping.

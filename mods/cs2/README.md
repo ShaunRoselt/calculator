@@ -12,6 +12,12 @@ Open **Graphing**, enter a function with the keypad, and use the blue Enter key 
 
 The CS2 chat commands `!undo`, `!redo`, and `!paste 12.34` work in the calculator modes. Use `!plot sin(x)` for expressions, `!hidecalculator` to release the HUD cursor, and `!calculator` to reopen it. The same commands can be entered through `say` in the CS2 developer console.
 
+## Achievements
+
+Choose **Settings → Preferences → Achievements**, then go back and open **Achievements** above Settings in the menu. The menu entry starts hidden. All 100 achievements progress silently, even while hidden. CS2 includes progress and the switch in the calculator's map save for the player name. These awards are separate from Steam achievements.
+
+Use `!copy` and then `!paste` in chat to reuse a number within this calculator session.
+
 ## Workshop HUD differences
 
 Panorama map scripting provides panels, labels, images, and button clicks. Graphs use native line segments and sampled layers. Graph tracing uses clicks and panning uses the controls under Graph Options. Text entry uses the on-screen keys or CS2 chat. The original app handles operating-system clipboard access, customizable raw keyboard bindings, and graph image export. Currency uses the bundled exchange-rate snapshot. System theme uses Dark, and Gregorian date formatting is embedded for the supplied languages when the engine lacks locale data. On narrow and portrait render surfaces, use the History icon to open History and Memory, and use the Graph and Expressions icons to switch graphing views. Converter controls stack above the keypad. [Valve’s Workshop HUD notes](https://www.counter-strike.net/news/cs2-updates)

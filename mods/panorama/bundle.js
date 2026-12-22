@@ -1,3 +1,5 @@
+import { dateFormatsForLocale } from './date-formats.js';
+import { documents, documentLineCount } from './documents.js';
 import { pathToFileURL } from 'node:url';
 import { readdir, readFile } from 'node:fs/promises';
 import * as currencies from '../../scripts/currencyData.js';
@@ -36,16 +38,11 @@ const nativeSections = ['common', 'converter', 'errors', 'date', 'graph', 'histo
 const languageFiles = (await readdir(languageDirectory)).filter((name) => name.endsWith('.json'));
 const languages = Object.fromEntries(await Promise.all(languageFiles.map(async (name) => {
   const source = JSON.parse(await readFile(new URL(name, languageDirectory), 'utf8'));
-  return [name.slice(0, -5), Object.fromEntries(nativeSections.map((key) => [key, source[key]]))];
-})));
-const documentFiles = { readme: 'README.md', release: 'RELEASE-NOTES.md', license: 'LICENSE' };
-const documents = Object.fromEntries(await Promise.all(Object.entries(documentFiles).map(async ([id, resource]) => {
-  const source = await readFile(new URL('../../' + resource, import.meta.url), 'utf8');
-  return [id, source.trim().split(/\r?\n/).map(line => line.replace(/^#+ /, ''))];
+  const game = Object.fromEntries(nativeSections.map((key) => [key, source[key]]));
+  game.landingPage = { menus: { noMatches: source.landingPage?.menus?.noMatches } };
+  return [name.slice(0, -5), game];
 })));
 const dateFormats = {};
-const makeDate = (month, day) => new Date(Date.UTC(2024, month, day));
-const referenceDate = makeDate(0, 22);
 const dateLocales = new Set(['en-US']);
 const languageOptions = {};
 for (const { value } of getSupportedLanguages()) {
@@ -57,27 +54,7 @@ for (const { value } of getSupportedLanguages()) {
       .filter((option) => Object.hasOwn(languages, option.value));
   }
 }
-for (const locale of dateLocales) {
-  const digits = Array.from({ length: 10 }, (_, digit) => new Intl.NumberFormat(locale).format(digit));
-  const styles = {};
-  for (const [style, option] of Object.entries({
-    month: { month: 'long' },
-    short: { day: '2-digit', month: 'short' },
-    long: { day: '2-digit', month: 'long' },
-    weekday: { weekday: 'long', day: '2-digit', month: 'long' },
-  })) {
-    const format = new Intl.DateTimeFormat(locale, {
-      ...option, year: 'numeric', timeZone: 'UTC', calendar: 'gregory',
-    });
-    const part = (date, type) => format.formatToParts(date).find((item) => item.type === type)?.value ?? '';
-    styles[style] = {
-      pattern: format.formatToParts(referenceDate),
-      months: Array.from({ length: 12 }, (_, month) => part(makeDate(month, 22), 'month')),
-      weekdays: option.weekday ? Array.from({ length: 7 }, (_, day) => part(makeDate(0, day + 7), 'weekday')) : [],
-    };
-  }
-  dateFormats[locale] = { digits, styles };
-}
+for (const locale of dateLocales) dateFormats[locale] = dateFormatsForLocale(locale);
 const nerdamerDirectory = new URL('../../assets/vendor/nerdamer/', import.meta.url);
 const [nerdamerSource, nerdamerLicense, decimalLicense] = await Promise.all(
   ['bundle.js', 'LICENSE.txt', 'Decimal.js.LICENSE.txt'].map((name) => readFile(new URL(name, nerdamerDirectory), 'utf8')),
@@ -116,7 +93,7 @@ await build({
         loader: 'json',
       }));
       builder.onLoad({ filter: /documents$/, namespace: 'calculator-native' }, () => ({
-        contents: JSON.stringify(documents),
+        contents: JSON.stringify({ documents, documentLineCount }),
         loader: 'json',
       }));
       builder.onLoad({ filter: /dates$/, namespace: 'calculator-native' }, () => ({

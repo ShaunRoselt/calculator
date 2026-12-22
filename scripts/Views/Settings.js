@@ -1,3 +1,4 @@
+import { achievementPreference } from '../achievements.js';
 import { showAchievementsInMenu, steamAchievements } from './Achievements.js';
 import { APP_INFO, APP_SHORTCUT_DEFINITIONS, APP_SHORTCUT_DEFAULTS, ZOOM_PERCENT_OPTIONS, getAppName } from '../config.js';
 import { getCurrentLanguage, getCurrentLocale, getSupportedLanguages, t } from '../i18n.js';
@@ -347,7 +348,7 @@ export function renderSettingsView() {
   )}
             ${steamAchievements ? '' : renderSettingsPreferenceItem(
     'Achievements',
-    'Show Achievements in the menu. Progress is tracked even when hidden.',
+    achievementPreference,
     renderSettingsToggleControl('achievements', 'Achievements', showAchievementsInMenu),
     '☆'
   )}

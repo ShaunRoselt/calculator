@@ -200,6 +200,22 @@ test('programmer history recalls its signed value across bases and word sizes', 
   assert.equal(getHistoryCollection()[0].result, '-128');
 });
 
+test('programmer NAND and NOR complement the whole result and repeat with the same operand', () => {
+  state.mode = 'programmer';
+  for (const size of ['QWORD', 'DWORD', 'WORD', 'BYTE']) {
+    handleAction('set-word-size', size);
+    for (const [op, result, repeated] of [['nand', '-2', '-3'], ['nor', '-8', '4']]) {
+      enter('5');
+      handleAction('operator', op);
+      enter('3=');
+      assert.equal(display(), result);
+      assert.equal(getHistoryCollection()[0].expression, `5 ${op.toUpperCase()} 3 =`);
+      enter('=');
+      assert.equal(display(), repeated);
+    }
+  }
+});
+
 test('legacy hexadecimal history can be recalled and large shifts are bounded', () => {
   state.mode = 'programmer';
   replaceHistoryCollection([{ expression: 'A + 5 =', result: 'F' }]);

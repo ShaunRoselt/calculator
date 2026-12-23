@@ -1,10 +1,10 @@
 # Roselt Calculator for Portal 2: Community Edition
 
-## Play the local map
+## Play the map
 
-1. Start **Portal 2: Community Edition** in Steam. On first launch the game may display its open beta notice.
+1. Subscribe to [Roselt Calculator on the P2:CE Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3861867615), wait for Steam to download it, then start **Portal 2: Community Edition**. On first launch the game may display its open beta notice.
 2. Choose **Play → Singleplayer → Maps**.
-3. Select **Roselt Calculator** under **Local Install** and choose **Play**.
+3. Select **Roselt Calculator** and choose **Play**. A developer build is labeled **Local Install**.
 
 The map opens the calculator automatically. **Esc** opens P2:CE's pause menu. Choose **Resume Game** to continue the calculation or return to the main menu to leave the map. No developer console, custom game bindings or separate app is required.
 
@@ -14,16 +14,16 @@ History, memory, preferences and achievement progress are local to P2:CE's Panor
 
 ## Build and install
 
-Use the installed P2:CE game and its bundled VBSP, Python 3.10+, Node and npm, and `rsvg-convert`. Run these commands at the repository root with the game closed.
+Use the installed P2:CE game and its bundled VBSP and VPKEdit CLI, Python 3.10+, Node and npm, and `rsvg-convert`. Run these commands at the repository root with the game closed.
 
 ```sh
 npm ci
 python3 mods/p2ce/build.py --install
 ```
 
-The default game folder is `~/.local/share/Steam/steamapps/common/Portal 2 Community Edition`. Set `P2CE_DIR` to the directory containing `bin` and `p2ce` for another Steam library. The build has been tested on Linux. The installer copies only the generated add-on into `p2ce/addons/roselt_calculator`. Rebuilding updates a local copy with matching metadata. Remove that folder to uninstall. A local install does not create a Steam Workshop listing.
+The default game folder is `~/.local/share/Steam/steamapps/common/Portal 2 Community Edition`. Set `P2CE_DIR` to the directory containing `bin` and `p2ce` for another Steam library. The build has been tested on Linux. The installer copies only the generated add-on into `p2ce/addons/roselt_calculator`. Rebuilding updates a packaged local copy with matching metadata. Move any previous loose copy outside the add-ons directory first. Remove that folder to uninstall. A local install does not create a Steam Workshop listing.
 
-Without `--install`, the build stops at `.build-tools/p2ce/roselt_calculator`. Keep the entire folder together, including `.assets`. The BSP alone is missing the interface. The map mounts on demand via the **Maps** menu.
+Without `--install`, the build stops at `.build-tools/p2ce/roselt_calculator`. Upload the entire folder, including `addon.kv3`, `.assets`, `pak01_dir.vpk` and `pak01_000.vpk`. Workshop discovers a loose BSP in the Maps menu but only mounts the VPK content at launch. Both the map and Panorama resources must be inside the archive. The map mounts on demand via the **Maps** menu.
 
 ## Implementation and checks
 
@@ -34,3 +34,5 @@ The [shared UI generator](../panorama/build_ui.py) builds the same controls used
 - Run `python3 mods/panorama/check_parity.py` to compare the generated game controllers and test keyboard handling. Set `ROSELT_CHAMBER_REFERENCE` to a temporary JSON path for the extended replay.
 - For an in-game test, run `python3 mods/p2ce/build.py --smoke --install`, launch the game at 1920×1080 with `-condebug`, and play the map. Look for `Roselt smoke PASS 56` and five passing `Roselt layout` lines in `p2ce/console.log`. This build exercises the buttons with a temporary profile.
 - Quit and run `python3 mods/p2ce/build.py --install` to restore the normal map. Check arithmetic, **Esc → Resume Game**, and saved history after reopening. Use the normal build for distribution.
+
+For Workshop verification, move any local calculator add-on outside the game, restart P2:CE after the download and use the Maps menu. With `-condebug`, check for the `auto_workshop` campaign, `Host_NewGame on map roselt_calculator` and `Roselt Calculator ready`. Calculate 6 × 7, resume from the pause menu and check that 42 remains on screen.

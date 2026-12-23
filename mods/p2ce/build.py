@@ -19,6 +19,14 @@ NAME = "roselt_calculator"
 WORK = ADDON / ".build-tools/p2ce"
 DEFAULT_GAME = Path.home() / ".local/share/Steam/steamapps/common/Portal 2 Community Edition"
 GAME = Path(os.environ.get("P2CE_DIR", DEFAULT_GAME)).expanduser().resolve()
+TOOLS = GAME / "bin" / ("win64" if os.name == "nt" else "linux64")
+
+
+def sdk_tool(name):
+    path = TOOLS / (name + ".exe" if os.name == "nt" else name)
+    if not path.is_file():
+        raise SystemExit(f"Missing {path}. Set P2CE_DIR to the installed game's directory.")
+    return path
 
 
 def sources(content, smoke=False):
@@ -41,10 +49,7 @@ def build_map(content):
     vmf += block("entity", dict(id=3, classname="panorama_screen", origin="-300 16 -1060",
                                 width=32, height=32, panel_scale=1, start_active=1,
                                 layout="file://{resources}/layout/custom_game/roselt_boot.xml"))
-    tools = GAME / "bin" / ("win64" if os.name == "nt" else "linux64")
-    compiler = tools / ("vbsp.exe" if os.name == "nt" else "vbsp")
-    if not compiler.is_file():
-        raise SystemExit(f"Missing {compiler}. Set P2CE_DIR to the installed game's directory.")
+    compiler = sdk_tool("vbsp")
     source = WORK / f"{NAME}.vmf"
     target = source.with_suffix(".bsp")
     if not target.exists() or not source.exists() or source.read_text() != vmf:
@@ -52,10 +57,20 @@ def build_map(content):
         target.unlink(missing_ok=True)
         with (WORK / "vbsp.log").open("w") as log:
             subprocess.run([compiler, "-game", GAME / "p2ce", source], cwd=GAME,
-                           env={**os.environ, "LD_LIBRARY_PATH": str(tools)},
+                           env={**os.environ, "LD_LIBRARY_PATH": str(TOOLS)},
                            stdout=log, stderr=subprocess.STDOUT, check=True)
     (content / "maps").mkdir()
     shutil.copyfile(target, content / "maps" / target.name)
+
+
+def pack(content, folder):
+    # P2:CE lists loose Workshop maps but only mounts the VPKs for play.
+    # Keep addon.kv3 and .assets outside so the menu can read them first.
+    archive = folder / "pak01_dir.vpk"
+    subprocess.run([sdk_tool("vpkeditcli"), "--no-progress", "-o", archive, content],
+                   cwd=GAME, env={**os.environ, "LD_LIBRARY_PATH": str(TOOLS)}, check=True)
+    if not archive.is_file() or not (folder / "pak01_000.vpk").is_file():
+        raise RuntimeError("Missing P2:CE Workshop archive")
 
 
 def install(path):
@@ -65,8 +80,8 @@ def install(path):
         metadata = dest / "addon.kv3"
         if (dest.is_symlink() or not metadata.is_file()
                 or metadata.read_bytes() != (path / "addon.kv3").read_bytes()
-                or not (dest / "maps" / f"{NAME}.bsp").is_file()):
-            raise SystemExit(f"Existing add-on has different metadata. Leaving {dest} untouched.")
+                or not (dest / "pak01_dir.vpk").is_file()):
+            raise SystemExit(f"Move the previous loose or customized add-on out of {dest} before installing.")
     shutil.copytree(path, dest, dirs_exist_ok=True)
     print(f"Installed {dest}")
 
@@ -78,9 +93,13 @@ def main():
     args = parser.parse_args()
     WORK.mkdir(exist_ok=True, parents=True)
     with tempfile.TemporaryDirectory(dir=WORK) as tmp:
-        folder = Path(tmp)
-        build_map(folder)
-        sources(folder, args.smoke)
+        content = Path(tmp) / "content"
+        folder = Path(tmp) / NAME
+        content.mkdir()
+        folder.mkdir()
+        build_map(content)
+        sources(content, args.smoke)
+        pack(content, folder)
         shutil.copyfile(HERE / 'addon.kv3', folder / 'addon.kv3')
         assets = folder / '.assets'
         assets.mkdir()

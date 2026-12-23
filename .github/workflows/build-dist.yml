@@ -36,6 +36,15 @@ jobs:
           npm run check
           npm test
 
+      - name: Compare CS2, Dota 2 and the Source 1 preview
+        env:
+          ROSELT_CHAMBER_REFERENCE: ${{ runner.temp }}/calculator-reference.json
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends librsvg2-bin
+          python3 -m unittest mods.portal2.test_steam_cloud
+          python3 mods/panorama/check_parity.py
+
   linux:
     name: Build Linux dist
     runs-on: ubuntu-latest

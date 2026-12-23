@@ -94,10 +94,25 @@ def theme_css(addon):
             f"{plot} .PlotLine.Axis {{ background-color: {palette.get('axis', '#969ba5')}; }}",
             f"{plot} .PlotTick {{ color: {palette.get('label', '#eef0f3')}; }}",
         ]
-        if ident in ("dark", "light"):
-            continue
         tokens = read_tokens(theme)
         color = lambda name, fallback: resolve_color(tokens, name, fallback)
+        # Match the web navigation colors. The generic Selected button uses
+        # a stronger panel fill that can hide the label on lighter themes.
+        text = color("--text", "#f4f4f5")
+        muted = color("--text-soft", text)
+        active = color("--surface-active", "#ffffff14")
+        rules += [
+            f"{root} .NavigationItem .ButtonText, {root} .NavigationGroup {{ color: {muted}; }}",
+            f"{root} .NavigationItem.Selected {{ background-color: {active}; }}",
+            f"{root} .NavigationItem.Selected .ButtonText {{ color: {text}; }}",
+        ]
+        # The default symbol and status backgrounds are dark. Keep their
+        # contrast when a light theme changes the foreground to dark ink.
+        if ident == "light" or theme.get("extends") == "light":
+            tile = color("--panel-soft", "#ececec")
+            rules.append(f"{root} .PreferenceSymbol, {root} .TogglePill {{ background-color: {tile}; }}")
+        if ident in ("dark", "light"):
+            continue
         background = color("--window-color", color("--window-bg", theme["metaColor"]))
         panel = color("--panel-color", color("--panel", background))
         digit = paint(tokens, "--button-digit-bg", color("--panel-soft", "#30333b"))
@@ -107,8 +122,6 @@ def theme_css(addon):
         accent = color("--accent", "#53b5eb")
         equals = color("--button-equals-bg-end", accent)
         equals_start = color("--button-equals-bg-start", equals)
-        text = color("--text", "#f4f4f5")
-        muted = color("--text-soft", text)
         radius = tokens.get("--theme-button-radius", "3px")
         display_radius = tokens.get("--theme-display-radius", "0px")
         rules += [

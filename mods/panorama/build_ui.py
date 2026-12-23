@@ -291,7 +291,7 @@ def graphing(parent, controls):
         label(results, "{s:text}", "GraphAnalysisText Hidden", "graph_analysis_row_" + str(index))
 
 
-def settings(parent):
+def settings(parent, controls):
     view = panel(parent, "View NativeSettings Hidden", "view_settings")
     for ident, glyph in [("preferences", "⚙"), ("about", None)]:
         if ident == "about":
@@ -308,17 +308,21 @@ def settings(parent):
         label(summary, "{s:text}", "SettingsCaret", f"settings_{ident}_caret")
         body = panel(card, "SettingsBody", "settings_body_" + ident)
         if ident == "preferences":
-            for name, symbol in [("theme", "◐"), ("language", "A"), ("repeat", "=")]:
+            for preference in controls["preferences"]:
+                name = preference.get("control", preference["setting"])
+                symbol = preference["symbol"]
                 item = panel(body, "PreferenceRow")
                 label(item, symbol, "PreferenceSymbol")
                 copy = panel(item, "PreferenceCopy")
-                label(copy, "{s:text}", "SettingsTitle", f"settings_{name}_title")
-                label(copy, "{s:text}", "SettingsDescription", f"settings_{name}_description")
-                if name == "repeat":
+                title = "Achievements" if name == "achievements" else "{s:text}"
+                desc = controls["achievementPreference"] if name == "achievements" else "{s:text}"
+                label(copy, title, "SettingsTitle", f"settings_{name}_title")
+                label(copy, desc, "SettingsDescription", f"settings_{name}_description")
+                if name in ("repeat", "achievements"):
                     control = button(copy, f"settings_{name}", "", "Flat RepeatPreference")
                     switch = panel(control, "SwitchTrack")
                     panel(switch, "SwitchThumb")
-                    label(control, "{s:text}", "TogglePill", "settings_repeat_label")
+                    label(control, "{s:text}", "TogglePill", f"settings_{name}_label")
                 else:
                     control = button(copy, f"settings_{name}", "{s:text}", "PreferenceControl")
                     label(control, "▾", "ConversionCaret")
@@ -399,23 +403,66 @@ def picker(parent, controls):
     card = panel(documents, "OverlayCard SettingsDocument")
     label(card, "{s:text}", "HelpTitle", "document_title")
     lines = panel(card, "DocumentLines")
-    for index in range(60):
+    for index in range(controls["documentLineCount"]):
         label(lines, "{s:text}", "DocumentLine Hidden", "document_line_" + str(index))
     button(card, "document_close", "Close")
+
+
+def award_meter(parent, identifier):
+    panel(panel(parent, "AwardMeter"), "AwardFill", identifier)
+
+
+def awards(parent, controls):
+    view = panel(parent, "View NativeSettings Hidden", "view_achievements")
+    overview = panel(view, "AwardOverview")
+    label(overview, "{s:text}", "SettingsTitle", "award_total")
+    award_meter(overview, "award_overall")
+    tabs = panel(view, "AwardTabs")
+    for name in controls["achievementFilters"]:
+        button(tabs, "award_filter_" + name, "{s:text}", "Flat AwardTab")
+    scroll = panel(view, "AwardScroll", "award_scroll")
+    label(scroll, "{s:text}", "SettingsDescription Hidden", "award_empty")
+    for group, glyph in zip(controls["achievementSets"], controls["achievementIcons"], strict=True):
+        suffix = str(group["id"])
+        card = panel(scroll, "SettingsCard", "award_group_" + suffix)
+        header = button(card, "award_set_" + suffix, "", "Flat SettingsSummary AwardHeader")
+        icon(header, "nav-" + glyph)
+        label(header, group["name"], "SettingsTitle AwardHeading")
+        label(header, "{s:text}", "AwardCount", "award_count_" + suffix)
+        award_meter(header, "award_meter_" + suffix)
+        label(header, "{s:text}", "SettingsCaret", "award_caret_" + suffix)
+        body = panel(card, "AwardBody Hidden", "award_body_" + suffix)
+        for key in group["members"]:
+            item = controls["achievements"][key - 1]
+            row = panel(body, "AwardRow Secret" if item["secret"] else "AwardRow", f"award_item_{key}")
+            if item["secret"]:
+                label(row, "?", "AwardMystery")
+                secret = panel(row, "AwardCopy AwardSecret")
+                label(secret, "Secret achievement", "SettingsTitle")
+                label(secret, "Unlock to reveal the details.", "SettingsDescription")
+            icon(row, "award-" + str(key), "AwardArt")
+            copy = panel(row, "AwardCopy")
+            label(copy, item["name"], "SettingsTitle")
+            label(copy, item["description"], "SettingsDescription")
+            status = panel(row, "AwardProgress")
+            label(status, "{s:text}", "AwardStatus", f"award_status_{key}")
+            if item["goal"] > 1:
+                award_meter(status, f"award_partial_{key}")
 
 
 def generate(addon: Path, content: Path, *, script=None):
     controls = json.loads(subprocess.check_output([
         "node", "--input-type=module", "-e",
         "import * as data from './mods/panorama/layout-data.js'; "
+        "import {documentLineCount} from './mods/panorama/documents.js'; "
         "import {renderNavIcon,renderToolbarIcon} from './scripts/Views/ViewIcons.js'; "
         "const names=['menu','back','backspace','delete','history','dismiss','date-picker','scientific-trig',"
         "'scientific-function','programmer-keypad','programmer-bitflip','bitwise','bitshift','graph-select',"
         "'graph-options','graph-auto-view','graph-analyze-function','graph-remove-equation','graph-style-picker',"
         "'graphing-inequality','graph-show-equation','graph-hide-equation','graph-view','expressions-view']; "
         "const icons=Object.fromEntries([...names.map(id=>[id,renderToolbarIcon(id)]),"
-        "...data.modes.map(id=>['nav-'+id,renderNavIcon(id)])]); "
-        "console.log(JSON.stringify({...data, icons}));",
+        "...[...data.modes,'achievements','secret'].map(id=>['nav-'+id,renderNavIcon(id)])]); "
+        "console.log(JSON.stringify({...data, icons, documentLineCount}));",
     ], cwd=addon, text=True))
     layout = content / "panorama/layout/custom_game/calculator.xml"
     styles = content / "panorama/styles/custom_game/calculator.css"
@@ -447,7 +494,8 @@ def generate(addon: Path, content: Path, *, script=None):
     dates(content)
     converter(content, controls)
     graphing(content, controls)
-    settings(content)
+    settings(content, controls)
+    awards(content, controls)
     collections(body, controls)
     drawer = panel(root, "Drawer Hidden", "mode_menu")
     button(drawer, "navigation_scrim", "", "DrawerScrim")
@@ -458,6 +506,7 @@ def generate(addon: Path, content: Path, *, script=None):
         label(scroller, "{s:text}", "NavigationGroup", "navigation_group_" + group["key"])
         for mode in group["modes"]:
             button(scroller, "mode_" + mode, "{s:text}", "Flat NavigationItem GlyphLabel", "nav-" + mode)
+    button(navigation, "mode_achievements", "Achievements", "Flat NavigationItem GlyphLabel Hidden", "nav-achievements")
     button(navigation, "mode_settings", "{s:text}", "Flat NavigationItem GlyphLabel", "nav-settings")
     picker(root, controls)
 
@@ -495,7 +544,8 @@ def generate(addon: Path, content: Path, *, script=None):
             rasterize(source, images / (name + ".png"))
             curves.add(name)
             graph_styles += f'\n.CurveSegment.{direction}{stroke} {{ background-image: url("file://{{images}}/custom_game/calculator/{name}.png"); }}'
-    styles.write_text(base_styles + "\n" + graph_styles + "\n" + theme_css(addon), encoding="utf-8")
+    meters = "\n".join(f".AwardFill.Percent{i} {{ width: {i}%; }}" for i in range(101))
+    styles.write_text(base_styles + "\n" + graph_styles + "\n" + meters + "\n" + theme_css(addon), encoding="utf-8")
     used_icons = {Path(node.get("src")).stem for node in ui.iter("Image")} & controls["icons"].keys()
     for name in sorted(used_icons):
         svg = controls["icons"][name]
@@ -505,6 +555,10 @@ def generate(addon: Path, content: Path, *, script=None):
     rasterize(mascot, images / "unicorn-mascot.png", 256)
     used_icons.add("unicorn-mascot")
     textures = set()
+    for item in controls["achievements"]:
+        name = "award-" + str(item["id"])
+        shutil.copyfile(addon / "assets/achievements" / (item["api"] + "_ACHIEVED.png"), images / (name + ".png"))
+        textures.add(name)
     for theme in json.loads((addon / "assets/themes/data/index.json").read_text())["themes"]:
         ident = theme["id"]
         logo = (addon / "assets/logos" / f"{ident}.svg").read_text(encoding="utf-8")

@@ -381,6 +381,33 @@ Button:hover { brightness: 1.13; }
 .CalendarHeader { height: 40px; }
 .CalendarMonth { width: fill-parent-flow(1); vertical-align: center; font-size: 17px; margin-left: 8px; }
 .NativeSettings { padding: 14px 20px 20px; overflow: squish scroll; }
+.AwardOverview, .AwardTabs { width: 100%; height: 44px; flow-children: right; }
+.AwardOverview .SettingsTitle { width: 184px; vertical-align: center; }
+.AwardMeter { height: 4px; width: 144px; margin: 0px 18px; vertical-align: center; border-radius: 2px; background-color: #88888855; }
+.AwardOverview .AwardMeter { width: fill-parent-flow(1); margin: 0px; height: 6px; }
+.AwardFill { height: 100%; width: 0px; background-color: #53b5eb; border-radius: 2px; }
+.Light .AwardFill { background-color: #0f6cbd; }
+.AwardTab { width: 136px; height: 36px; border-radius: 8px; margin-right: 4px; }
+.AwardTab .ButtonText { font-size: 15px; horizontal-align: center; vertical-align: center; }
+.AwardTab.Selected { background-color: #88888832; border-bottom: 3px solid #53b5eb; }
+.Light .AwardTab.Selected { border-bottom-color: #0f6cbd; }
+.AwardScroll { width: 100%; height: fill-parent-flow(1); flow-children: down; overflow: squish scroll; }
+.AwardHeading, .AwardCopy { vertical-align: center; margin-left: 14px; width: fill-parent-flow(1); }
+.AwardCount, .AwardStatus { vertical-align: center; font-size: 14px; }
+.AwardBody { width: 100%; flow-children: down; }
+.AwardRow { height: 78px; width: 100%; padding: 0px 18px; flow-children: right; border-top: 1px solid #88888833; }
+.AwardProgress { width: 136px; vertical-align: center; flow-children: down; }
+.AwardCopy { flow-children: down; }
+.AwardCopy .SettingsDescription { width: 100%; text-overflow: shrink; }
+.AwardStatus { horizontal-align: right; }
+.AwardProgress .AwardMeter { width: 100%; margin: 5px 0px 0px; }
+.AwardArt, .AwardMystery { width: 48px; height: 48px; vertical-align: center; }
+.AwardArt { saturation: 0; opacity: 0.67; }
+.AwardMystery { font-size: 24px; text-align: center; padding-top: 8px; background-color: #88888833; border-radius: 7px; }
+.Secret:not(.Earned) .AwardArt, .Secret:not(.Earned) .AwardCopy:not(.AwardSecret),
+.Earned .AwardMystery, .Earned .AwardProgress .AwardMeter { visibility: collapse; }
+.Earned .AwardArt { opacity: 1; saturation: 1; }
+.Earned .AwardSecret { visibility: collapse; }
 .SettingsCard { width: 100%; flow-children: down; margin-bottom: 8px; background-color: #23242b; border: 1px solid #2e2f35; border-radius: 14px; }
 .SettingsSummary { width: 100%; height: 70px; padding: 0px 18px; flow-children: right; border-radius: 14px; }
 .SettingsGlyph { width: 24px; font-size: 16px; text-align: center; vertical-align: center; color: #b0b3bb; }
@@ -486,6 +513,11 @@ Button:hover { brightness: 1.13; }
 .GraphGroupToolbar { height: 41px; padding: 4px 4px 3px; border-top: 1px solid #ffffff0d; }
 .GraphGroupToolbar .GlyphLabel { height: 32px; margin-right: 9px; padding: 0px 4px; }
 .GraphGroupToolbar .ButtonText { font-size: 14px; }
+/* Leave all three menus accessible even with long translations. The 390px
+   toolbar reserves 8px for its ends and 35px per icon, padding and gap. */
+#graph_group_trig_label { max-width: 102px; }
+#graph_group_inequality_label { max-width: 95px; }
+#graph_group_function_label { max-width: 79px; }
 .GraphGroupToolbar .Icon { width: 13px; height: 13px; margin-right: 5px; }
 .GraphKeypad { height: 308px; vertical-align: bottom; padding: 0px; }
 .GraphFunctionPopup { y: -36px; background-color: #23242b; border: 1px solid #ffffff20; z-index: 2; }

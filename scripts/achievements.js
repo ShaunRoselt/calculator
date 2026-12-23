@@ -114,6 +114,12 @@ export const achievementSets = [
   { id: 8, name: 'Secrets', members: [91, 92, 93, 94, 95, 96, 97, 98, 99, 100] }
 ];
 
+export const achievementFilters = ['All', 'Unlocked', 'Locked'];
+export const achievementIcons = ['achievements', 'standard', 'scientific', 'graphing', 'programmer', 'date', 'settings', 'secret'];
+export const achievementPreference = 'Show Achievements in the menu. Progress is tracked even when hidden.';
+export const achievementStorageKey = 'calculator-achievements-v1';
+export const achievementMenuKey = 'calculator-achievements-enabled';
+
 export const achievements = definitions.map(([name, description, key, goal = 1], index) => ({
   id: index + 1, api: 'RC_' + String(index + 1).padStart(3, '0'),
   setId: achievementSets.find(set => set.members.includes(index + 1)).id,
@@ -191,7 +197,12 @@ export function record(data, type, event, now = Date.now()) {
     }
   } else if (type === 'convert') {
     const {category, fromUnit, toUnit, fromValue, toValue, theme} = event;
-    if (fromUnit === toUnit || ![fromValue, toValue].every(x => String(x).trim() && Number.isFinite(Number(String(x).replaceAll(',', ''))))) return [];
+    // Converted amounts can contain narrow spaces between groups of digits.
+    const valid = x => {
+      const digits = String(x).replace(/[,\s]/g, '');
+      return digits !== '' && Number.isFinite(Number(digits));
+    };
+    if (fromUnit === toUnit || !valid(fromValue) || !valid(toValue)) return [];
     collect('converters', category);
     hit(({Mass:81, Volume:82, Energy:83, Speed:84, Data:85, Pressure:86, Power:87, Area:88, Time:89, Currency:90})[category]);
     if (fromUnit === 'Celsius' && toUnit === 'Kelvin' && Number(fromValue) === -273.15) hit(41);

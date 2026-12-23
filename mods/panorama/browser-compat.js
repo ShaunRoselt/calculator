@@ -1,5 +1,6 @@
 import english from '../../assets/i18n/en.json';
 import dateFormats from 'calculator-native-dates';
+import { calendarParts } from './date-formats.js';
 
 // The native calculator shares the web model, with narrow adapters for the
 // browser services used while calculating: translations and collection storage.
@@ -35,7 +36,8 @@ export async function fetch(url) {
 class EmbeddedDateFormat {
   constructor(locale = 'en-US', options = {}) {
     this.locale = Object.hasOwn(dateFormats, locale) ? locale : 'en-US';
-    const { styles, digits } = dateFormats[this.locale];
+    this.data = dateFormats[this.locale];
+    const { styles, digits } = this.data;
     this.pattern = styles[options.weekday ? 'weekday' : options.month === 'short' ? 'short' : options.day ? 'long' : 'month'];
     this.digits = digits;
   }
@@ -47,10 +49,11 @@ class EmbeddedDateFormat {
   formatToParts(date) {
     const { pattern, months, weekdays } = this.pattern;
     const localize = (value) => value.replace(/\d/g, (digit) => this.digits[Number(digit)]);
+    const { year, month, day } = calendarParts(date, this.data);
     const values = {
-      year: localize(String(date.getUTCFullYear())),
-      month: months[date.getUTCMonth()],
-      day: localize(String(date.getUTCDate()).padStart(2, '0')),
+      year: (year < 0 ? this.data.minus : '') + localize(String(Math.abs(year))),
+      month: months[month],
+      day: localize(String(day).padStart(2, '0')),
       weekday: weekdays[date.getUTCDay()],
     };
     return pattern.map(({ type, value }) => ({ type, value: values[type] ?? value }));
@@ -66,7 +69,26 @@ function supportedIntl() {
     const intl = globalThis.Intl;
     new intl.Collator('en').compare('a', 'b');
     new intl.DateTimeFormat('en').format(new Date(0));
-    return intl;
+    // A runtime may implement Intl but only ship some of the game's
+    // locales. Avoid silently falling back to the machine's language.
+    const NativeDateFormat = intl.DateTimeFormat;
+    if (typeof NativeDateFormat.supportedLocalesOf !== 'function') return intl;
+    class GameDateFormat extends NativeDateFormat {
+      constructor(locale, options) {
+        if (typeof locale === 'string' && Object.hasOwn(dateFormats, locale)
+            && !NativeDateFormat.supportedLocalesOf(locale).length) {
+          return new EmbeddedDateFormat(locale, options);
+        }
+        super(locale, options);
+        // Partial ICU builds can advertise support while supplying only
+        // root placeholders such as "M01" for a requested month name.
+        if (Object.hasOwn(dateFormats, locale) && options?.month &&
+            this.formatToParts(new Date(0)).some(p => p.type === 'month' && /^M\d\d$/.test(p.value))) {
+          return new EmbeddedDateFormat(locale, options);
+        }
+      }
+    }
+    return Object.create(intl, { DateTimeFormat: { value: GameDateFormat } });
   } catch {
     // Some CS2 builds expose Intl but lack ICU data in map scripts.
     return {

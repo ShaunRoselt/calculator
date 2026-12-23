@@ -1,12 +1,12 @@
-import { achievements, achievementSets, progress, record } from '../achievements.js';
+import {
+  achievements, achievementSets, progress, record, achievementFilters as filters,
+  achievementIcons as icons, achievementStorageKey, achievementMenuKey as preferenceKey
+} from '../achievements.js';
 import { renderNavIcon } from './ViewIcons.js';
 
 const bridge = globalThis.window?.appWindow?.achievements;
 export const steamAchievements = Boolean(bridge?.profile);
-const storageKey = 'calculator-achievements-v1' + (steamAchievements ? '-' + bridge.profile : '');
-const preferenceKey = 'calculator-achievements-enabled';
-const filters = ['All', 'Unlocked', 'Locked'];
-const icons = ['achievements', 'standard', 'scientific', 'graphing', 'programmer', 'date', 'settings', 'secret'];
+const storageKey = achievementStorageKey + (steamAchievements ? '-' + bridge.profile : '');
 let filter = 'All';
 export let showAchievementsInMenu = steamAchievements || readPreference();
 let data = load();

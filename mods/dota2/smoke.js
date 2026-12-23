@@ -23,6 +23,21 @@ $.Schedule(1, () => {
     press('standard_key_17', 'standard_key_19', 'standard_key_18', 'standard_key_23');
     expect('standard_display', '5');
     expect('collection_entry_0', '5');
+    check(panel('mode_achievements').BHasClass('Hidden'), 'Achievements start hidden');
+    mode('settings');
+    press('settings_achievements');
+    check(panel('settings_achievements').BHasClass('On'), 'Achievements switch');
+    press('settings_back');
+    mode('achievements');
+    press('award_set_1');
+    expect('award_total', '1 of 100 unlocked');
+    expect('award_status_2', '1 / 10');
+    check(panel('award_item_1').BHasClass('Earned'), 'First Steps while hidden');
+    press('award_filter_Locked');
+    check(panel('award_item_1').BHasClass('Hidden'), 'Locked filter');
+    press('award_filter_Unlocked');
+    check(panel('award_item_2').BHasClass('Hidden'), 'Unlocked filter');
+    press('award_filter_All', 'settings_back');
     press('standard_key_23');
     expect('standard_display', '8');
     press('standard_memory_4', 'collection_memory');
@@ -88,6 +103,7 @@ $.Schedule(1.5, () => {
   const cases = [
     ['graphing', 'graph_key_8', 60], ['programmer', 'base_HEX', 280],
     ['date', 'date_edit_days', 75], ['settings', 'settings_theme', 140],
+    ['achievements', 'award_item_1', 300],
   ];
   function measure() {
     if (!cases.length) return;

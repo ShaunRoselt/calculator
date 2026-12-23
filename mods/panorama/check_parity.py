@@ -1,4 +1,4 @@
-"""Run the two generated JavaScript controllers without starting either game."""
+"""Run the generated JavaScript controllers without starting a game."""
 import json
 from pathlib import Path
 import subprocess
@@ -18,6 +18,7 @@ def check():
         folder = Path(directory)
         sources(folder)
         bundle("cs2", folder / "cs2.mjs")
+        bundle("source1", folder / "source1.mjs")
         path = Path("panorama/layout/custom_game/calculator.xml")
         layout = ET.parse(folder / path)
         generate(ADDON, folder / "cs2")
@@ -32,7 +33,7 @@ def check():
         print(f"Identical CS2 and Dota 2 calculator layouts ({len(panels)} named panels).", flush=True)
         subprocess.run(
             ["node", SOURCE / "check_parity.js", folder / "cs2.mjs",
-             folder / "panorama/scripts/custom_game/calculator.js"],
+             folder / "panorama/scripts/custom_game/calculator.js", folder / "source1.mjs"],
             cwd=ADDON, input=json.dumps(panels), text=True, check=True,
         )
 

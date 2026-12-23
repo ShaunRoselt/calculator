@@ -47,8 +47,7 @@ function line(layer, from, to, style = 'solid', thickness = 1) {
 
 function parseCurve(source, angle) {
   const relation = /^\s*([xy])\s*(<=|>=|=|<|>)\s*(.+)$/.exec(source);
-  const formula = relation?.[1] === 'x' ? relation[3].replace(/\by\b/g, 'x') : relation?.[3] ?? source;
-  const evaluate = createGraphEvaluator(formula, angle);
+  const evaluate = createGraphEvaluator(relation?.[3] ?? source, angle, relation?.[1] === 'x' ? 'y' : 'x');
   return { evaluate, axis: relation?.[1] ?? 'y', relation: relation?.[2] ?? '=' };
 }
 
@@ -406,10 +405,12 @@ export function clickGraph(session, id) {
       session.graphStyle = null;
     } else if (action === 'color') {
       setGraphExpressionColor(index, graphColors[(graphColors.indexOf(expression.color) + 1) % graphColors.length]);
+      session.track('hit', 27);
     } else if (action === 'style') session.graphStyle = session.graphStyle === index ? null : index;
     else if (action === 'line') {
       setGraphExpressionLineStyle(index, lineStyles[(lineStyles.indexOf(expression.lineStyle) + 1) % lineStyles.length]);
     } else if (action === 'analyze' && expression.value.trim()) {
+      session.track('hit', 68);
       graphKey('plot');
       const source = expression.plottedValue.replace(/^\s*y\s*=\s*/, '');
       globalThis.nerdamer = nerdamer;
@@ -432,6 +433,7 @@ export function clickGraph(session, id) {
   else if (id === 'graph_options') graph.settingsOpen = !graph.settingsOpen;
   else if (id === 'graph_trace_toggle') {
     graph.tracingEnabled = !graph.tracingEnabled;
+    if (graph.tracingEnabled) session.track('hit', 26);
     session.traceX = null;
   } else if (zone && graph.tracingEnabled) {
     const ratio = clamp(Number(zone[1]) / (graphTraceZones - 1), 0, 1);
@@ -442,8 +444,11 @@ export function clickGraph(session, id) {
   else if (id === 'graph_reset') {
     resetGraphViewport();
     session.traceX = null;
-  } else if (id === 'graph_zoom_in' && xMax - xMin > 0.001) zoomGraph('in');
-  else if (id === 'graph_zoom_out' && xMax - xMin < 1000000) zoomGraph('out');
+  } else if ((id === 'graph_zoom_in' && xMax - xMin > 0.001) ||
+      (id === 'graph_zoom_out' && xMax - xMin < 1000000)) {
+    zoomGraph(id === 'graph_zoom_in' ? 'in' : 'out');
+    session.track('hit', 67);
+  }
   else if (id === 'graph_left') panGraph((xMin - xMax) / 5, 0);
   else if (id === 'graph_right') panGraph((xMax - xMin) / 5, 0);
   else if (id === 'graph_up') panGraph(0, (yMax - yMin) / 5);

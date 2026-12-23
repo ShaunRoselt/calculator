@@ -890,6 +890,8 @@ function computeProgrammerBinary(left, right, operator) {
       case 'and': return left & right;
       case 'or': return left | right;
       case 'xor': return left ^ right;
+      case 'nand': return ~(left & right);
+      case 'nor': return ~(left | right);
       case 'lsh': return left << limitProgrammerShift(right);
       case 'rsh': return left >> limitProgrammerShift(right);
       default: return right;
@@ -1351,6 +1353,8 @@ function operatorLabel(operator) {
     and: 'AND',
     or: 'OR',
     xor: 'XOR',
+    nand: 'NAND',
+    nor: 'NOR',
     lsh: '<<',
     rsh: '>>'
   }[operator] ?? operator;
@@ -1857,11 +1861,19 @@ function logBase(base, value) {
   return Math.log(value) / Math.log(base);
 }
 
+// Subtraction can move an exact minute or second one place below an
+// integer (e.g. (2.3 - 2) * 100). Snap only if the input round-trips.
+function scaledAngleFraction(absolute, degrees, scale) {
+  const scaled = (absolute - degrees) * scale;
+  const nearest = Math.round(scaled);
+  return degrees + nearest / scale === absolute ? nearest : scaled;
+}
+
 function degreesToDms(value) {
   const sign = Math.sign(value) || 1;
   const absolute = Math.abs(value);
   const degrees = Math.trunc(absolute);
-  const totalMinutes = (absolute - degrees) * 60;
+  const totalMinutes = scaledAngleFraction(absolute, degrees, 60);
   const minutes = Math.trunc(totalMinutes);
   const seconds = (totalMinutes - minutes) * 60;
   return sign * (degrees + minutes / 100 + seconds / 10000);
@@ -1871,9 +1883,9 @@ function dmsToDegrees(value) {
   const sign = Math.sign(value) || 1;
   const absolute = Math.abs(value);
   const degrees = Math.trunc(absolute);
-  const minuteBlock = (absolute - degrees) * 100;
-  const minutes = Math.trunc(minuteBlock);
-  const seconds = (minuteBlock - minutes) * 100;
+  const block = scaledAngleFraction(absolute, degrees, 10000);
+  const minutes = Math.trunc(block / 100);
+  const seconds = block - minutes * 100;
   if (minutes >= 60 || seconds >= 60) {
     throw new Error('Invalid input');
   }
@@ -3007,8 +3019,13 @@ function normalizeGraphExpression(expression) {
   return String(expression || '').replace(/,/g, '.').trim() || '0';
 }
 
-export function createGraphEvaluator(expression, angle) {
-  const normalized = normalizeGraphExpression(expression);
+export function createGraphEvaluator(expression, angle, variable = 'x') {
+  let normalized = normalizeGraphExpression(expression);
+  if (variable === 'y') {
+    // The tokenizer treats consecutive letters as one identifier. A digit
+    // can start an implicit product, so a word boundary would miss 2y.
+    normalized = normalized.replace(/[a-z]+/gi, name => name.toLowerCase() === 'y' ? 'x' : name);
+  }
   return (x) => evaluateGraphAnalysisValue(normalized, x, angle);
 }
 
@@ -3092,18 +3109,26 @@ function buildGraphAnalysisPayload(expressionText, angle) {
     return buildConstantGraphAnalysis(normalizedExpression, angle);
   }
 
-  const exactAnalysis = buildExactElementaryGraphAnalysis(normalizedExpression);
+  let ast;
+  try {
+    ast = parseScientificExpressionAst(normalizedExpression);
+  } catch {
+    // The evaluator can also handle expressions outside this subset.
+  }
+  const exactAnalysis = buildExactElementaryGraphAnalysis(normalizedExpression, ast, angle);
   if (exactAnalysis) {
     return exactAnalysis;
   }
 
-  const exactTrigAnalysis = buildExactTransformedTrigonometricGraphAnalysis(normalizedExpression, angle)
+  const transformed = buildTransformedGraphAnalysis(normalizedExpression, ast, angle)
     ?? buildExactBaseTrigonometricGraphAnalysis(normalizedExpression, angle);
-  if (exactTrigAnalysis) {
-    return exactTrigAnalysis;
+  if (transformed) {
+    return transformed;
   }
 
-  return buildNumericGraphAnalysis(normalizedExpression, angle);
+  return buildSumAnalysis(normalizedExpression, ast, angle)
+    ?? buildSineEnvelopeAnalysis(normalizedExpression, ast, angle)
+    ?? buildNumericGraphAnalysis(normalizedExpression, angle);
 }
 
 function getGraphAnalysisVariables(expression) {
@@ -3166,129 +3191,533 @@ function buildConstantGraphAnalysis(expression, angle) {
   };
 }
 
-function buildExactElementaryGraphAnalysis(expression) {
-  if (expression === 'log(x)' || expression === 'ln(x)') {
-    return {
-      expressionDisplay: formatExpressionText(expression),
-      error: null,
-      items: [
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.domain, values: ['x ∈ (0, ∞)'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.range, values: ['y ∈ ℝ'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.xIntercept, values: ['x = 1'] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.yIntercept, values: [GRAPH_ANALYSIS_STRINGS.yInterceptNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.minima, values: [GRAPH_ANALYSIS_STRINGS.minimaNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.maxima, values: [GRAPH_ANALYSIS_STRINGS.maximaNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.inflectionPoints, values: [GRAPH_ANALYSIS_STRINGS.inflectionNone] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.verticalAsymptotes, values: ['x = 0'] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.horizontalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.horizontalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.obliqueAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.obliqueAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.parity, values: [GRAPH_ANALYSIS_STRINGS.parityUnknown] },
-        { kind: 'grid', title: GRAPH_ANALYSIS_STRINGS.monotonicity, rows: [{ expression: '(0, ∞)', direction: GRAPH_ANALYSIS_STRINGS.monotonicityIncreasing }] }
-      ]
-    };
+function exactGraphResult(expression, {
+  domain = 'x ∈ ℝ', range, roots = [], y0, minima = [], maxima = [], bends = [],
+  poles = [], limits = [], oblique = [], parity = GRAPH_ANALYSIS_STRINGS.parityNeither, rows, period
+}) {
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  const field = (title, values, empty) => values.length
+    ? { kind: 'math', title, values }
+    : { kind: 'text', title, values: [empty] };
+  const items = [
+    field(strings.domain, [domain]),
+    field(strings.range, [range]),
+    field(strings.xIntercept, roots, strings.xInterceptNone),
+    field(strings.yIntercept, Number.isFinite(y0) ? [formatGraphEquality('y', y0)] : [], strings.yInterceptNone),
+    field(strings.minima, minima, strings.minimaNone),
+    field(strings.maxima, maxima, strings.maximaNone),
+    field(strings.inflectionPoints, bends, strings.inflectionNone),
+    field(strings.verticalAsymptotes, poles, strings.verticalAsymptotesNone),
+    field(strings.horizontalAsymptotes, limits, strings.horizontalAsymptotesNone),
+    field(strings.obliqueAsymptotes, oblique, strings.obliqueAsymptotesNone),
+    { kind: 'text', title: strings.parity, values: [parity] }
+  ];
+  if (period) {
+    items.push({ kind: period === strings.periodicityNotPeriodic ? 'text' : 'math', title: strings.period, values: [period] });
+  }
+  items.push({ kind: 'grid', title: strings.monotonicity, rows });
+  return { expressionDisplay: formatExpressionText(expression), error: null, items };
+}
+
+function graphDirection(increasing, interval = '(-∞, ∞)') {
+  const direction = increasing ? GRAPH_ANALYSIS_STRINGS.monotonicityIncreasing : GRAPH_ANALYSIS_STRINGS.monotonicityDecreasing;
+  return { expression: interval, direction };
+}
+
+function graphExponential(node, angle) {
+  const natural = node.type === 'call' && node.name === 'exp';
+  if (!natural && node.operator !== '^') return null;
+  const base = natural ? Math.E : tryGetScientificAstConstant(node.left, angle);
+  const linear = extractScientificLinearTerm(natural ? node.argument : node.right, angle);
+  if (!Number.isFinite(base) || base <= 0 || base === 1 || !linear?.slope ||
+      !Number.isFinite(linear.slope) || !Number.isFinite(linear.intercept)) return null;
+  return { base, ...linear, increasing: (base > 1) === (linear.slope > 0) };
+}
+
+function constantGraphResult(expression, value) {
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  const text = formatGraphAnalysisNumber(value);
+  return exactGraphResult(expression, {
+    range: `y ∈ [${text}, ${text}]`, roots: value === 0 ? ['x ∈ ℝ'] : [],
+    y0: value, limits: [formatGraphEquality('y', value)], parity: strings.parityEven,
+    rows: [{ expression: '(-∞, ∞)', direction: strings.monotonicityConstant }]
+  });
+}
+
+// Recover [constant, linear, quadratic] coefficients for low-degree
+// quotients. Reject higher degrees and non-polynomial subexpressions.
+function graphQuadratic(node, angle) {
+  const line = extractScientificLinearTerm(node, angle);
+  if (line) return [line.intercept, line.slope, 0];
+  if (node.type === 'unary') {
+    const p = graphQuadratic(node.argument, angle);
+    return p?.map(v => node.operator === '-' ? -v : v);
+  }
+  if (node.type !== 'binary') return null;
+  const a = graphQuadratic(node.left, angle);
+  const b = graphQuadratic(node.right, angle);
+  if (!a || !b) return null;
+  switch (node.operator) {
+    case '+': return a.map((v, i) => v + b[i]);
+    case '-': return a.map((v, i) => v - b[i]);
+    case '/': return b[0] && !b[1] && !b[2] ? a.map(v => v / b[0]) : null;
+    case '^':
+      return b[0] === 2 && !b[1] && !b[2] && !a[2]
+        ? [a[0] ** 2, 2 * a[0] * a[1], a[1] ** 2] : null;
+    case '*':
+      if ((a[2] && (b[1] || b[2])) || (b[2] && a[1])) return null;
+      return [a[0] * b[0], a[0] * b[1] + a[1] * b[0], a[0] * b[2] + a[1] * b[1] + a[2] * b[0]];
+    default: return null;
+  }
+}
+
+function graphQuadraticRoots([c, b, a]) {
+  if (!a) return b ? [-c / b] : [];
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return [];
+  if (!disc) return [-b / (2 * a)];
+  const q = -(b + (b < 0 ? -1 : 1) * Math.sqrt(disc)) / 2;
+  return [q / a, c / q].sort((x, y) => x - y);
+}
+
+// A cubic in one part of the quotient can have a stationary inflection
+// at zero. Solve the derivative instead of treating each tiny value near
+// infinity as a root. Restrict this shortcut to unshifted monomials.
+function buildCubicRatioAnalysis(expression, ast, angle) {
+  const cubic = node => {
+    const family = extractGraphFamily(node, angle);
+    if (family?.func !== 'power' || family.base !== 3 || family.linear.intercept) return null;
+    return { a: family.amplitude * family.linear.slope ** 3, c: family.offset };
+  };
+  const denominator = cubic(ast.right);
+  const k = tryGetScientificAstConstant(ast.left, angle);
+  const f = formatGraphAnalysisNumber;
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  if (denominator?.a && Number.isFinite(k) && k) {
+    const { a, c } = denominator;
+    const pole = Math.cbrt(-c / a);
+    const intervals = [`(-∞, ${f(pole)})`, `(${f(pole)}, ∞)`];
+    const bends = c ? [0, Math.cbrt(c / (2 * a))].sort((x, y) => x - y) : [];
+    return exactGraphResult(expression, {
+      domain: 'x ∈ ' + intervals.join(' ∪ '), range: 'y ∈ (-∞, 0) ∪ (0, ∞)', y0: k / c,
+      poles: [formatGraphEquality('x', pole)], limits: ['y = 0'],
+      bends: bends.map(x => formatGraphPoint(x, k / (a * x ** 3 + c))),
+      parity: c ? strings.parityNeither : strings.parityOdd,
+      rows: intervals.map(interval => graphDirection(k * a < 0, interval))
+    });
+  }
+  const numerator = cubic(ast.left);
+  const bottom = graphQuadratic(ast.right, angle);
+  if (!numerator?.a || numerator.c || !bottom || bottom[1] || bottom[0] * bottom[2] <= 0) return null;
+  const slope = numerator.a / bottom[2];
+  const radius = Math.sqrt(3 * bottom[0] / bottom[2]);
+  const line = formatGraphLine(slope, 0);
+  return exactGraphResult(expression, {
+    range: 'y ∈ ℝ', roots: ['x = 0'], y0: 0, parity: strings.parityOdd,
+    bends: [-radius, 0, radius].map(x => formatGraphPoint(x, 0.75 * slope * x)),
+    oblique: [line + ' as x → −∞', line + ' as x → ∞'], rows: [graphDirection(slope > 0)]
+  });
+}
+
+function buildRationalGraphAnalysis(expression, ast, angle) {
+  const top = graphQuadratic(ast.left, angle);
+  const bottom = graphQuadratic(ast.right, angle);
+  if (!top || !bottom || top.every(v => !v) || ![...top, ...bottom].every(Number.isFinite)) return null;
+  const [c, b, a] = bottom;
+  if (!a && !b) return null;
+  const f = formatGraphAnalysisNumber;
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  const missing = graphQuadraticRoots(bottom);
+  const cuts = ['-∞', ...missing.map(f), '∞'];
+  const intervals = cuts.slice(1).map((end, i) => `(${cuts[i]}, ${end})`);
+  const result = {
+    domain: missing.length ? 'x ∈ ' + intervals.join(' ∪ ') : 'x ∈ ℝ',
+    poles: missing.map(x => formatGraphEquality('x', x)),
+    roots: graphQuadraticRoots(top).filter(x => !missing.some(r => Math.abs(r - x) < 1e-12))
+      .map(x => formatGraphEquality('x', x)),
+    y0: top[0] / c
+  };
+  const split = x => `y ∈ (-∞, ${f(x)}) ∪ (${f(x)}, ∞)`;
+  if (!a) {
+    // Polynomial division gives m(x-p) + k + r/(x-p). A zero
+    // remainder leaves a hole, even though the limit is finite.
+    const p = -c / b;
+    const m = top[2] / b;
+    const k = (top[1] + 2 * p * top[2]) / b;
+    const r = (top[0] * b * b - top[1] * c * b + top[2] * c * c) / (b ** 3);
+    if (![p, m, k, r].every(Number.isFinite) || (!m && !r)) return null;
+    if (!p && !k) result.parity = strings.parityOdd;
+    if (!m) result.limits = [formatGraphEquality('y', k)];
+    else {
+      const line = formatGraphLine(m, k - m * p);
+      result.oblique = [line + ' as x → −∞', line + ' as x → ∞'];
+    }
+    if (!r) result.poles = [];
+    if (m * r > 0) {
+      const dx = Math.sqrt(r / m);
+      const dy = 2 * m * dx;
+      result.range = `y ∈ (-∞, ${f(k - Math.abs(dy))}] ∪ [${f(k + Math.abs(dy))}, ∞)`;
+      result.minima = [formatGraphPoint(p + Math.sign(m) * dx, k + Math.abs(dy))];
+      result.maxima = [formatGraphPoint(p - Math.sign(m) * dx, k - Math.abs(dy))];
+      const points = ['-∞', f(p - dx), f(p), f(p + dx), '∞'];
+      result.rows = points.slice(1).map((end, i) =>
+        graphDirection((i === 0 || i === 3) === (m > 0), `(${points[i]}, ${end})`));
+    } else {
+      result.range = !m || !r ? split(k) : 'y ∈ ℝ';
+      result.rows = intervals.map(interval => graphDirection(m ? m > 0 : r < 0, interval));
+    }
+    return exactGraphResult(expression, result);
   }
 
+  // k + r/((x-p)² + d). The limiting value k is excluded. The
+  // vertex is the only possible extremum away from the poles.
+  const k = top[2] / a;
+  if (top[1] * a !== top[2] * b) return null;
+  const p = -b / (2 * a);
+  const d = (4 * a * c - b * b) / (4 * a * a);
+  const r = (top[0] - k * c) / a;
+  if (![k, p, d, r].every(Number.isFinite) || !r) return null;
+  const positive = r > 0;
+  const limit = f(k);
+  result.limits = [formatGraphEquality('y', k)];
+  if (!p) result.parity = strings.parityEven;
+  if (!d) {
+    result.range = positive ? `y ∈ (${limit}, ∞)` : `y ∈ (-∞, ${limit})`;
+  } else {
+    const v = k + r / d;
+    result[positive ? 'maxima' : 'minima'] = [formatGraphPoint(p, v)];
+    if (d > 0) {
+      result.range = positive ? `y ∈ (${limit}, ${f(v)}]` : `y ∈ [${f(v)}, ${limit})`;
+      const dx = Math.sqrt(d / 3);
+      result.bends = [p - dx, p + dx].map(x => formatGraphPoint(x, k + 0.75 * r / d));
+    } else {
+      result.range = positive ? `y ∈ (-∞, ${f(v)}] ∪ (${limit}, ∞)` : `y ∈ (-∞, ${limit}) ∪ [${f(v)}, ∞)`;
+    }
+  }
+  const points = d < 0 ? [cuts[0], cuts[1], f(p), cuts[2], '∞'] : ['-∞', f(p), '∞'];
+  result.rows = points.slice(1).map((end, i) =>
+    graphDirection((i < (points.length - 1) / 2) === positive, `(${points[i]}, ${end})`));
+  return exactGraphResult(expression, result);
+}
+
+// Complete the square before applying the outer function. The vertex,
+// any cusps and the changes of curvature need not lie on the sample grid.
+function buildQuadraticComposition(expression, ast, angle) {
+  const fn = ast.operator === '^' ? 'exp' : ast.name;
+  if (!['exp', 'abs', 'log', 'ln'].includes(fn)) return null;
+  const base = ast.operator === '^' ? tryGetScientificAstConstant(ast.left, angle) : Math.E;
+  if (!Number.isFinite(base) || base <= 0 || base === 1) return null;
+  const coefficients = graphQuadratic(ast.argument ?? ast.right, angle);
+  if (!coefficients?.[2] || !coefficients.every(Number.isFinite)) return null;
+  const [c, b, a] = coefficients;
+  const center = -b / (2 * a);
+  const vertex = c + b * center / 2;
+  const result = {
+    parity: b ? GRAPH_ANALYSIS_STRINGS.parityNeither : GRAPH_ANALYSIS_STRINGS.parityEven,
+    y0: evaluateGraphAnalysisValue(expression, 0, angle)
+  };
+  let increasing = true;
+  let level;
+  const roots = value => graphQuadraticRoots([c - value, b, a]);
+  const equality = x => formatGraphEquality('x', x);
+  const f = formatGraphAnalysisNumber;
+  const point = formatGraphPoint;
+  const symmetricBends = (radius, y) => [point(center - radius, y), point(center + radius, y)];
+  if (fn === 'abs') {
+    const zeros = roots(0);
+    level = Math.abs(vertex);
+    result.roots = zeros.map(equality);
+    if (zeros.length === 2) {
+      const cuts = ['-∞', f(zeros[0]), f(center), f(zeros[1]), '∞'];
+      return exactGraphResult(expression, {
+        ...result, range: 'y ∈ [0, ∞)', minima: zeros.map(x => point(x, 0)), maxima: [point(center, level)],
+        rows: cuts.slice(1).map((end, i) => graphDirection(i % 2 !== 0, `(${cuts[i]}, ${end})`))
+      });
+    }
+  } else if (fn === 'exp') {
+    const scale = a * Math.log(base);
+    level = base ** vertex;
+    if (!Number.isFinite(level) || !level) return null;
+    increasing = scale > 0;
+    if (!increasing) {
+      result.range = `y ∈ (0, ${f(level)}]`;
+      result.limits = ['y = 0'];
+      result.bends = symmetricBends(Math.sqrt(-0.5 / scale), level * Math.exp(-0.5));
+    }
+  } else {
+    if (a <= 0 || vertex <= 0) return null;
+    const log = fn === 'log' ? Math.log10 : Math.log;
+    level = log(vertex);
+    result.roots = roots(1).map(equality);
+    result.bends = symmetricBends(Math.sqrt(vertex / a), log(2 * vertex));
+  }
+  return exactGraphResult(expression, {
+    range: `y ∈ [${f(level)}, ∞)`, ...result,
+    [increasing ? 'minima' : 'maxima']: [point(center, level)],
+    rows: [graphDirection(!increasing, `(-∞, ${f(center)})`), graphDirection(increasing, `(${f(center)}, ∞)`)]
+  });
+}
+
+function buildExactElementaryGraphAnalysis(expression, ast, angle) {
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  if (expression === 'log(x)' || expression === 'ln(x)') {
+    return exactGraphResult(expression, {
+      domain: 'x ∈ (0, ∞)', range: 'y ∈ ℝ', roots: ['x = 1'], poles: ['x = 0'],
+      parity: strings.parityUnknown, rows: [graphDirection(true, '(0, ∞)')]
+    });
+  }
+  if (ast?.type === 'call' && ast.argument.type === 'variable' && ['floor', 'ceil'].includes(ast.name)) {
+    return exactGraphResult(expression, {
+      range: 'y ∈ ℤ', roots: [ast.name === 'floor' ? 'x ∈ [0, 1)' : 'x ∈ (-1, 0]'],
+      y0: 0, rows: [graphDirection(true)]
+    });
+  }
+  if (!ast) return null;
+  const composed = buildQuadraticComposition(expression, ast, angle);
+  if (composed) return composed;
+  if (ast.type !== 'binary' && ast.name !== 'exp') return null;
+  if (ast.operator === '^' && ast.left.type === 'variable' && ast.right.type === 'number' &&
+      Number.isSafeInteger(ast.right.value) && ast.right.value >= 2) {
+    const odd = ast.right.value % 2 !== 0;
+    return exactGraphResult(expression, {
+      range: odd ? 'y ∈ ℝ' : 'y ∈ [0, ∞)', roots: ['x = 0'], y0: 0,
+      minima: odd ? [] : ['(0, 0)'], bends: odd ? ['(0, 0)'] : [],
+      parity: odd ? strings.parityOdd : strings.parityEven,
+      rows: odd ? [graphDirection(true)] : [graphDirection(false, '(-∞, 0)'), graphDirection(true, '(0, ∞)')]
+    });
+  }
+  const linear = extractScientificLinearTerm(ast, angle);
+  if (linear?.slope === 0 && Number.isFinite(linear.intercept)) {
+    return constantGraphResult(expression, linear.intercept);
+  }
+
+  // A finite sample of a positive exponential can round to zero, but
+  // neither the exponential nor its reciprocal has a real root.
+  const exponential = graphExponential(ast, angle);
+  if (exponential) {
+    const y0 = exponential.base ** exponential.intercept;
+    if (!Number.isFinite(y0) || y0 === 0) return null;
+    return exactGraphResult(expression, {
+      range: 'y ∈ (0, ∞)', y0, limits: [exponential.increasing ? 'y = 0 as x → −∞' : 'y = 0 as x → ∞'],
+      rows: [graphDirection(exponential.increasing)]
+    });
+  }
+
+  if (ast.operator !== '/') return null;
+  const rational = buildRationalGraphAnalysis(expression, ast, angle) ?? buildCubicRatioAnalysis(expression, ast, angle);
+  if (rational) return rational;
+  const numerator = tryGetScientificAstConstant(ast.left, angle);
+  if (!Number.isFinite(numerator) || !numerator) return null;
+  // For a / (b + r^(mx+c)), the inflection occurs when r^(mx+c) = b.
+  if (numerator > 0 && ast.right.type === 'binary' && ast.right.operator === '+') {
+    const b = tryGetScientificAstConstant(ast.right.left, angle);
+    const power = graphExponential(ast.right.right, angle);
+    if (!power || !Number.isFinite(b) || b <= 0) return null;
+    const upper = numerator / b;
+    const center = (Math.log(b) / Math.log(power.base) - power.intercept) / power.slope;
+    const y0 = numerator / (b + power.base ** power.intercept);
+    if (![upper, center, y0].every(Number.isFinite) || upper === 0) return null;
+    const top = formatGraphEquality('y', upper);
+    const [left, right] = power.increasing ? [top, 'y = 0'] : ['y = 0', top];
+    return exactGraphResult(expression, {
+      range: `y ∈ (0, ${formatGraphAnalysisNumber(upper)})`, y0, bends: [formatGraphPoint(center, upper / 2)],
+      limits: [left + ' as x → −∞', right + ' as x → ∞'], rows: [graphDirection(!power.increasing)]
+    });
+  }
   return null;
 }
 
-function buildExactTransformedTrigonometricGraphAnalysis(expression, angle) {
-  const family = extractGraphExactTrigonometricFamily(expression);
-  if (!family) {
-    return null;
+// Solve a f(mx + b) + c before sampling. An endpoint or a cusp can fall
+// between two samples or outside the visible part of the curve.
+function buildTransformedElementaryAnalysis(expression, family, angle) {
+  const { func, amplitude, offset, linear: { slope, intercept } } = family;
+  const target = -offset / amplitude;
+  const solve = argument => (argument - intercept) / slope;
+  const y0 = evaluateGraphAnalysisValue(expression, 0, angle);
+  const boundary = solve(0);
+  if (![target, boundary].every(Number.isFinite)) return null;
+  const at = formatGraphAnalysisNumber(boundary);
+  const base = formatGraphAnalysisNumber(offset);
+  const positive = amplitude > 0;
+  const rising = positive === (slope > 0);
+  const equality = value => formatGraphEquality('x', value);
+  if (func === 'exp') {
+    const root = target > 0 ? solve(Math.log(target) / Math.log(family.base)) : null;
+    if (root !== null && !Number.isFinite(root)) return null;
+    const side = (slope > 0) === (family.base > 1) ? '−∞' : '∞';
+    return exactGraphResult(expression, {
+      range: positive ? `y ∈ (${base}, ∞)` : `y ∈ (-∞, ${base})`,
+      roots: root === null ? [] : [equality(root)], y0,
+      limits: [formatGraphEquality('y', offset) + ' as x → ' + side],
+      rows: [graphDirection(rising === (family.base > 1))]
+    });
   }
+  if (func === 'ln' || func === 'log') {
+    const argument = func === 'ln' ? Math.exp(target) : 10 ** target;
+    const root = solve(argument);
+    if (!argument || !Number.isFinite(root) || root === boundary) return null;
+    const interval = slope > 0 ? `(${at}, ∞)` : `(-∞, ${at})`;
+    return exactGraphResult(expression, {
+      domain: 'x ∈ ' + interval, range: 'y ∈ ℝ', roots: [equality(root)], y0,
+      poles: [equality(boundary)], rows: [graphDirection(rising, interval)]
+    });
+  }
+  if (func === 'reciprocal') {
+    const intervals = [`(-∞, ${at})`, `(${at}, ∞)`];
+    return exactGraphResult(expression, {
+      domain: 'x ∈ ' + intervals.join(' ∪ '), range: `y ∈ (-∞, ${base}) ∪ (${base}, ∞)`,
+      roots: target ? [equality(solve(1 / target))] : [], y0, poles: [equality(boundary)],
+      limits: [formatGraphEquality('y', offset)],
+      parity: !intercept && !offset ? GRAPH_ANALYSIS_STRINGS.parityOdd : GRAPH_ANALYSIS_STRINGS.parityNeither,
+      rows: intervals.map(interval => graphDirection(!rising, interval))
+    });
+  }
+  if (func === 'power') {
+    const odd = family.base % 2 !== 0;
+    const delta = Math.abs(target) ** (1 / family.base);
+    const step = Math.sign(slope) * delta;
+    const roots = odd ? [solve(Math.sign(target) * delta)]
+      : target < 0 ? [] : target === 0 ? [boundary] : [solve(-step), solve(step)];
+    const point = formatGraphPoint(boundary, offset);
+    const strings = GRAPH_ANALYSIS_STRINGS;
+    return exactGraphResult(expression, {
+      range: odd ? 'y ∈ ℝ' : positive ? `y ∈ [${base}, ∞)` : `y ∈ (-∞, ${base}]`,
+      roots: roots.map(equality), y0, minima: !odd && positive ? [point] : [], maxima: !odd && !positive ? [point] : [],
+      bends: odd ? [point] : [],
+      parity: intercept || (odd && offset) ? strings.parityNeither : odd ? strings.parityOdd : strings.parityEven,
+      rows: odd ? [graphDirection(rising)] : [graphDirection(!positive, `(-∞, ${at})`), graphDirection(positive, `(${at}, ∞)`)]
+    });
+  }
+  const absolute = func === 'abs';
+  const interval = slope > 0 ? `[${at}, ∞)` : `(-∞, ${at}]`;
+  const vertex = formatGraphPoint(boundary, offset);
+  const roots = [];
+  if (target >= 0) {
+    if (absolute && target > 0) {
+      const step = Math.sign(slope) * target;
+      roots.push(solve(-step), solve(step));
+    } else {
+      roots.push(solve(absolute ? target : target * target));
+    }
+  }
+  if (!roots.every(Number.isFinite)) return null;
+  return exactGraphResult(expression, {
+    domain: absolute ? 'x ∈ ℝ' : 'x ∈ ' + interval,
+    range: positive ? `y ∈ [${base}, ∞)` : `y ∈ (-∞, ${base}]`,
+    roots: roots.map(equality), y0, minima: positive ? [vertex] : [], maxima: positive ? [] : [vertex],
+    parity: absolute && !intercept ? GRAPH_ANALYSIS_STRINGS.parityEven : GRAPH_ANALYSIS_STRINGS.parityNeither,
+    rows: absolute
+      ? [graphDirection(!positive, `(-∞, ${at})`), graphDirection(positive, `(${at}, ∞)`)]
+      : [graphDirection(rising, interval)]
+  });
+}
 
+// Map the principal interval back to x, including both endpoints. A
+// narrow domain such as acos(2x) may contain too few samples to analyse.
+function buildInverseAndHyperbolicAnalysis(expression, family, angle) {
+  const { func, amplitude, offset, linear: { slope, intercept } } = family;
+  const solve = v => (v - intercept) / slope;
+  const value = v => amplitude * v + offset;
+  const target = -offset / amplitude;
+  const equality = x => formatGraphEquality('x', x);
+  const f = formatGraphAnalysisNumber;
+  const center = solve(0);
+  const y0 = evaluateGraphAnalysisValue(expression, 0, angle);
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  const rising = amplitude * slope > 0;
+  const parity = !intercept && !offset ? strings.parityOdd : strings.parityNeither;
+  const arc = func === 'asin' || func === 'acos';
+  const quarter = radiansToAngle(Math.PI / 2, angle);
+  if (arc) {
+    const cos = func === 'acos';
+    const low = cos ? 0 : -quarter;
+    const high = cos ? 2 * quarter : quarter;
+    const left = solve(-Math.sign(slope));
+    const right = solve(Math.sign(slope));
+    const interval = `[${f(left)}, ${f(right)}]`;
+    const [min, max] = [value(low), value(high)].sort((a, b) => a - b);
+    const up = rising !== cos;
+    const root = (cos ? Math.cos : Math.sin)(angleToRadians(target, angle));
+    return exactGraphResult(expression, {
+      domain: 'x ∈ ' + interval, range: `y ∈ [${f(min)}, ${f(max)}]`, y0,
+      roots: target >= low && target <= high ? [equality(solve(root))] : [],
+      minima: [formatGraphPoint(up ? left : right, min)], maxima: [formatGraphPoint(up ? right : left, max)],
+      bends: [formatGraphPoint(center, value(cos ? quarter : 0))],
+      parity: !intercept && !value(cos ? quarter : 0) ? strings.parityOdd : strings.parityNeither,
+      rows: [graphDirection(up, interval)]
+    });
+  }
+  if (func === 'cosh') {
+    const v = value(1);
+    const positive = amplitude > 0;
+    const distance = Math.acosh(target) * Math.sign(slope);
+    return exactGraphResult(expression, {
+      range: positive ? `y ∈ [${f(v)}, ∞)` : `y ∈ (-∞, ${f(v)}]`, y0,
+      roots: target < 1 ? [] : target === 1 ? [equality(center)] : [equality(solve(-distance)), equality(solve(distance))],
+      [positive ? 'minima' : 'maxima']: [formatGraphPoint(center, v)],
+      parity: intercept ? strings.parityNeither : strings.parityEven,
+      rows: [graphDirection(!positive, `(-∞, ${f(center)})`), graphDirection(positive, `(${f(center)}, ∞)`)]
+    });
+  }
+  const result = { y0, parity, bends: [formatGraphPoint(center, offset)], rows: [graphDirection(rising)] };
+  if (func === 'sinh' || func === 'asinh') {
+    const root = solve(func === 'sinh' ? Math.asinh(target) : Math.sinh(target));
+    if (!Number.isFinite(root)) return null;
+    return exactGraphResult(expression, { ...result, range: 'y ∈ ℝ', roots: [equality(root)] });
+  }
+  const extent = func === 'atan' ? quarter : 1;
+  const [min, max] = [value(-extent), value(extent)].sort((a, b) => a - b);
+  const root = func === 'atan' ? Math.tan(angleToRadians(target, angle)) : Math.atanh(target);
+  return exactGraphResult(expression, {
+    ...result, range: `y ∈ (${f(min)}, ${f(max)})`, roots: Math.abs(target) < extent ? [equality(solve(root))] : [],
+    limits: [formatGraphEquality('y', rising ? min : max) + ' as x → −∞',
+      formatGraphEquality('y', rising ? max : min) + ' as x → ∞']
+  });
+}
+
+const GRAPH_INVERSE_HYPERBOLIC = ['asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh'];
+
+function buildTransformedGraphAnalysis(expression, ast, angle) {
+  const family = extractGraphFamily(ast, angle);
+  if (family && family.amplitude === 0 && ['sin', 'cos'].includes(family.func) && Number.isFinite(family.offset)) {
+    return constantGraphResult(expression, family.offset);
+  }
+  if (!family || !Number.isFinite(family.amplitude) || !Number.isFinite(family.offset) ||
+      Math.abs(family.amplitude) <= 1e-10) return null;
+  if (GRAPH_INVERSE_HYPERBOLIC.includes(family.func)) {
+    return buildInverseAndHyperbolicAnalysis(expression, family, angle);
+  }
+  if (['sqrt', 'abs', 'log', 'ln', 'exp', 'power', 'reciprocal'].includes(family.func)) {
+    return buildTransformedElementaryAnalysis(expression, family, angle);
+  }
   const units = getGraphTrigUnits(angle);
   const amplitude = Math.abs(family.amplitude);
   const yIntercept = evaluateGraphAnalysisValue(expression, 0, angle);
   const parity = detectExactGraphTrigParity(family, units);
-
-  if (family.func === 'sin') {
-    return {
-      expressionDisplay: formatExpressionText(expression),
-      error: null,
-      items: [
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.domain, values: ['x ∈ ℝ'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.range, values: [formatExactTrigBoundedRange(-amplitude, amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.xIntercept, values: [formatExactTrigSolvedFamily(units.halfFamily, family, angle)] },
-        { kind: Number.isFinite(yIntercept) ? 'math' : 'text', title: GRAPH_ANALYSIS_STRINGS.yIntercept, values: Number.isFinite(yIntercept) ? [formatGraphEquality('y', yIntercept)] : [GRAPH_ANALYSIS_STRINGS.yInterceptNone] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.minima, values: [formatExactTrigPoint(family.amplitude > 0 ? units.threeQuarterValue : units.quarterValue, units.fullFamily, family, angle, -amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.maxima, values: [formatExactTrigPoint(family.amplitude > 0 ? units.quarterValue : units.threeQuarterValue, units.fullFamily, family, angle, amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.inflectionPoints, values: [formatExactTrigPoint(null, units.halfFamily, family, angle, 0)] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.verticalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.verticalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.horizontalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.horizontalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.obliqueAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.obliqueAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.parity, values: [parity] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.period, values: [`T = ${formatExactTrigPeriod(units.fullValue, family, angle)}`] },
-        { kind: 'grid', title: GRAPH_ANALYSIS_STRINGS.monotonicity, rows: buildExactSinMonotonicityRows(family, units, angle) }
-      ]
-    };
+  if (family.transform && family.offset) return null;
+  if (family.transform === 'absolute' || family.transform === 'square') {
+    return buildFoldedWaveAnalysis(expression, family, angle, units, yIntercept);
   }
-
-  if (family.func === 'cos') {
-    return {
-      expressionDisplay: formatExpressionText(expression),
-      error: null,
-      items: [
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.domain, values: ['x ∈ ℝ'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.range, values: [formatExactTrigBoundedRange(-amplitude, amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.xIntercept, values: [formatExactTrigSolvedFamily(units.quarterValue, units.halfFamily, family, angle)] },
-        { kind: Number.isFinite(yIntercept) ? 'math' : 'text', title: GRAPH_ANALYSIS_STRINGS.yIntercept, values: Number.isFinite(yIntercept) ? [formatGraphEquality('y', yIntercept)] : [GRAPH_ANALYSIS_STRINGS.yInterceptNone] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.minima, values: [formatExactTrigPoint(family.amplitude > 0 ? units.halfValue : null, units.fullFamily, family, angle, -amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.maxima, values: [formatExactTrigPoint(family.amplitude > 0 ? null : units.halfValue, units.fullFamily, family, angle, amplitude)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.inflectionPoints, values: [formatExactTrigPoint(units.quarterValue, units.halfFamily, family, angle, 0)] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.verticalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.verticalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.horizontalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.horizontalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.obliqueAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.obliqueAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.parity, values: [parity] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.period, values: [`T = ${formatExactTrigPeriod(units.fullValue, family, angle)}`] },
-        { kind: 'grid', title: GRAPH_ANALYSIS_STRINGS.monotonicity, rows: buildExactCosMonotonicityRows(family, units, angle) }
-      ]
-    };
+  if (family.func === 'sin' || family.func === 'cos') {
+    return buildBoundedWaveAnalysis(expression, family, angle, units, parity, yIntercept);
   }
-
-  if (family.func === 'tan') {
-    return {
-      expressionDisplay: formatExpressionText(expression),
-      error: null,
-      items: [
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.domain, values: [`x ≠ ${formatExactTrigSolvedFamily(units.quarterValue, units.halfFamily, family, angle)}`] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.range, values: ['y ∈ ℝ'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.xIntercept, values: [formatExactTrigSolvedFamily(units.halfFamily, family, angle)] },
-        { kind: Number.isFinite(yIntercept) ? 'math' : 'text', title: GRAPH_ANALYSIS_STRINGS.yIntercept, values: Number.isFinite(yIntercept) ? [formatGraphEquality('y', yIntercept)] : [GRAPH_ANALYSIS_STRINGS.yInterceptNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.minima, values: [GRAPH_ANALYSIS_STRINGS.minimaNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.maxima, values: [GRAPH_ANALYSIS_STRINGS.maximaNone] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.inflectionPoints, values: [formatExactTrigPoint(null, units.halfFamily, family, angle, 0)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.verticalAsymptotes, values: [formatExactTrigSolvedFamily(units.quarterValue, units.halfFamily, family, angle)] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.horizontalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.horizontalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.obliqueAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.obliqueAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.parity, values: [parity] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.period, values: [`T = ${formatExactTrigPeriod(units.halfValue, family, angle)}`] },
-        { kind: 'grid', title: GRAPH_ANALYSIS_STRINGS.monotonicity, rows: buildExactTanMonotonicityRows(family, units, angle) }
-      ]
-    };
+  if (family.func === 'tan' || family.func === 'cot') {
+    const tangent = family.func === 'tan';
+    const solve = offset => offset
+      ? formatExactTrigSolvedFamily(offset, units.halfFamily, family, angle)
+      : formatExactTrigSolvedFamily(units.halfFamily, family, angle);
+    const center = tangent ? 0 : units.quarterValue;
+    const root = radiansToAngle(Math.atan(-family.offset / family.amplitude), angle);
+    const pole = solve(tangent ? units.quarterValue : 0);
+    return exactGraphResult(expression, {
+      domain: 'x ≠ ' + pole, range: 'y ∈ ℝ', roots: [solve(tangent ? root : center - root)],
+      y0: yIntercept, bends: [formatExactTrigPoint(center || null, units.halfFamily, family, angle, family.offset)],
+      poles: [pole], parity, period: 'T = ' + formatExactTrigPeriod(units.halfValue, family, angle),
+      rows: tangent ? buildExactTanMonotonicityRows(family, units, angle)
+        : buildExactCotMonotonicityRows(family, units, angle)
+    });
   }
-
-  if (family.func === 'cot') {
-    return {
-      expressionDisplay: formatExpressionText(expression),
-      error: null,
-      items: [
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.domain, values: [`x ≠ ${formatExactTrigSolvedFamily(units.halfFamily, family, angle)}`] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.range, values: ['y ∈ ℝ'] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.xIntercept, values: [formatExactTrigSolvedFamily(units.quarterValue, units.halfFamily, family, angle)] },
-        { kind: Number.isFinite(yIntercept) ? 'math' : 'text', title: GRAPH_ANALYSIS_STRINGS.yIntercept, values: Number.isFinite(yIntercept) ? [formatGraphEquality('y', yIntercept)] : [GRAPH_ANALYSIS_STRINGS.yInterceptNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.minima, values: [GRAPH_ANALYSIS_STRINGS.minimaNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.maxima, values: [GRAPH_ANALYSIS_STRINGS.maximaNone] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.inflectionPoints, values: [formatExactTrigPoint(units.quarterValue, units.halfFamily, family, angle, 0)] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.verticalAsymptotes, values: [formatExactTrigSolvedFamily(units.halfFamily, family, angle)] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.horizontalAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.horizontalAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.obliqueAsymptotes, values: [GRAPH_ANALYSIS_STRINGS.obliqueAsymptotesNone] },
-        { kind: 'text', title: GRAPH_ANALYSIS_STRINGS.parity, values: [parity] },
-        { kind: 'math', title: GRAPH_ANALYSIS_STRINGS.period, values: [`T = ${formatExactTrigPeriod(units.halfValue, family, angle)}`] },
-        { kind: 'grid', title: GRAPH_ANALYSIS_STRINGS.monotonicity, rows: buildExactCotMonotonicityRows(family, units, angle) }
-      ]
-    };
-  }
+  if (family.offset !== 0) return null;
 
   if (family.func === 'sec') {
     return buildExactTransformedReciprocalTrigonometricAnalysis(expression, family, units, angle, {
@@ -3338,151 +3767,178 @@ function buildExactTransformedReciprocalTrigonometricAnalysis(expression, family
   };
 }
 
-function extractGraphExactTrigonometricFamily(expression) {
-  let ast;
-
-  try {
-    ast = parseScientificExpressionAst(expression);
-  } catch {
-    return null;
+// Keep offsets through scaling and reduce compatible sinusoids to one
+// phase and amplitude before deriving periods, intercepts and extrema.
+function extractGraphFamily(node, angle) {
+  if (!node) return null;
+  const exponential = graphExponential(node, angle);
+  if (exponential) {
+    return { func: 'exp', base: exponential.base, amplitude: 1, offset: 0, linear: exponential };
   }
-
-  const terms = [];
-  collectScientificAstTerms(ast, 1, terms);
-  let offset = 0;
-  let nonConstantNode = null;
-
-  for (const term of terms) {
-    const constantValue = tryGetScientificAstConstant(term.node);
-    if (Number.isFinite(constantValue)) {
-      offset += term.sign * constantValue;
-      continue;
+  if (node.type === 'call' && node.name === 'abs' && node.argument.type === 'call') {
+    const term = extractGraphFamily(node.argument, angle);
+    if (term && !term.transform && !term.offset && ['sin', 'cos', 'tan', 'cot'].includes(term.func)) {
+      return { ...term, transform: 'absolute', amplitude: Math.abs(term.amplitude) };
     }
-
-    if (nonConstantNode) {
-      return null;
+  }
+  if (node.type === 'call' && ['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'sqrt', 'abs', 'log', 'ln', ...GRAPH_INVERSE_HYPERBOLIC].includes(node.name)) {
+    const linear = extractScientificLinearTerm(node.argument, angle);
+    if (!linear || !Number.isFinite(linear.slope) || !Number.isFinite(linear.intercept) || Math.abs(linear.slope) <= 1e-10) return null;
+    return { func: node.name, amplitude: 1, offset: 0, linear };
+  }
+  if (node.type === 'unary') {
+    const term = extractGraphFamily(node.argument, angle);
+    return term && node.operator === '-' ? { ...term, amplitude: -term.amplitude, offset: -term.offset } : term;
+  }
+  if (node.type !== 'binary') return null;
+  const leftValue = tryGetScientificAstConstant(node.left, angle);
+  const rightValue = tryGetScientificAstConstant(node.right, angle);
+  const left = Number.isFinite(leftValue) ? null : extractGraphFamily(node.left, angle);
+  const right = Number.isFinite(rightValue) ? null : extractGraphFamily(node.right, angle);
+  if (node.operator === '^' && Number.isSafeInteger(rightValue) && rightValue >= 2) {
+    const linear = extractScientificLinearTerm(node.left, angle);
+    if (linear?.slope && Number.isFinite(linear.slope) && Number.isFinite(linear.intercept)) {
+      return { func: 'power', base: rightValue, amplitude: 1, offset: 0, linear };
     }
-
-    nonConstantNode = term.sign === 1
-      ? term.node
-      : { type: 'unary', operator: '-', argument: term.node };
   }
-
-  if (!nonConstantNode || Math.abs(offset) > 1e-10) {
-    return null;
+  if (node.operator === '/' && Number.isFinite(leftValue) && leftValue) {
+    const linear = extractScientificLinearTerm(node.right, angle);
+    if (linear?.slope) return { func: 'reciprocal', amplitude: leftValue, offset: 0, linear };
   }
+  if (!left && !right) return null;
 
-  const scaledTrig = extractScaledScientificTrigTerm(nonConstantNode);
-  if (!scaledTrig || Math.abs(scaledTrig.amplitude) <= 1e-10 || Math.abs(scaledTrig.linear.slope) <= 1e-10) {
-    return null;
-  }
-
-  return scaledTrig;
-}
-
-function collectScientificAstTerms(node, sign, terms) {
-  if (!node) {
-    return;
-  }
-
-  if (node.type === 'binary' && node.operator === '+') {
-    collectScientificAstTerms(node.left, sign, terms);
-    collectScientificAstTerms(node.right, sign, terms);
-    return;
-  }
-
-  if (node.type === 'binary' && node.operator === '-') {
-    collectScientificAstTerms(node.left, sign, terms);
-    collectScientificAstTerms(node.right, -sign, terms);
-    return;
-  }
-
-  if (node.type === 'unary' && node.operator === '-') {
-    collectScientificAstTerms(node.argument, -sign, terms);
-    return;
-  }
-
-  terms.push({ node, sign });
-}
-
-function extractScaledScientificTrigTerm(node) {
-  if (!node) {
-    return null;
-  }
-
-  if (node.type === 'call' && ['sin', 'cos', 'tan', 'cot', 'sec', 'csc'].includes(node.name)) {
-    const linear = extractScientificLinearTerm(node.argument);
-    if (!linear || Math.abs(linear.slope) <= 1e-10) {
-      return null;
+  if (node.operator === '^' && !left?.transform && left?.offset === 0) {
+    if (rightValue === 3 && ['sin', 'cos'].includes(left.func)) {
+      return { ...left, transform: 'cube', amplitude: left.amplitude ** 3 };
     }
-
+    if (rightValue === 2 && ['tan', 'cot'].includes(left.func)) {
+      return { ...left, transform: 'square', amplitude: left.amplitude ** 2 };
+    }
+  }
+  if ((left?.transform || right?.transform) && !(node.operator === '*' && (!left || !right)) &&
+      !(node.operator === '/' && Number.isFinite(rightValue))) return null;
+  if (node.operator === '/' && Number.isFinite(leftValue) && leftValue && right?.offset === 0 &&
+      right.amplitude && ['sin', 'cos'].includes(right.func)) {
+    return { ...right, func: right.func === 'sin' ? 'csc' : 'sec', amplitude: leftValue / right.amplitude };
+  }
+  // Apply double-angle identities only when both arguments match.
+  if (node.operator === '*' && left?.offset === 0 && right?.offset === 0 &&
+      left.linear.slope === right.linear.slope && left.linear.intercept === right.linear.intercept &&
+      [left.func, right.func].every(fn => ['sin', 'cos'].includes(fn))) {
+    const half = left.amplitude * right.amplitude / 2;
+    const linear = { slope: 2 * left.linear.slope, intercept: 2 * left.linear.intercept };
+    if (left.func !== right.func) return { func: 'sin', amplitude: half, offset: 0, linear };
+    return { func: 'cos', amplitude: left.func === 'sin' ? -half : half, offset: half, linear };
+  }
+  if (node.operator === '*' || node.operator === '/') {
+    if (node.operator === '/' && !left) return null;
+    const factor = node.operator === '/' ? 1 / rightValue : left ? rightValue : leftValue;
+    if (!Number.isFinite(factor) || !factor) return null;
+    const term = left ?? right;
+    return { ...term, amplitude: term.amplitude * factor, offset: term.offset * factor };
+  }
+  if (node.operator === '^' && rightValue === 2 && left?.offset === 0 && ['sin', 'cos'].includes(left.func)) {
+    const half = (left.amplitude ** 2) / 2;
     return {
-      func: node.name,
-      amplitude: 1,
-      linear
+      func: 'cos', amplitude: left.func === 'sin' ? -half : half, offset: half,
+      linear: { slope: 2 * left.linear.slope, intercept: 2 * left.linear.intercept }
     };
   }
-
-  if (node.type === 'unary' && (node.operator === '+' || node.operator === '-')) {
-    const inner = extractScaledScientificTrigTerm(node.argument);
-    if (!inner) {
-      return null;
-    }
-
-    return {
-      ...inner,
-      amplitude: node.operator === '-' ? -inner.amplitude : inner.amplitude
-    };
-  }
-
-  if (node.type === 'binary' && node.operator === '*') {
-    const leftConstant = tryGetScientificAstConstant(node.left);
-    const rightConstant = tryGetScientificAstConstant(node.right);
-
-    if (Number.isFinite(leftConstant)) {
-      const inner = extractScaledScientificTrigTerm(node.right);
-      if (!inner) {
-        return null;
-      }
-
-      return {
-        ...inner,
-        amplitude: inner.amplitude * leftConstant
-      };
-    }
-
-    if (Number.isFinite(rightConstant)) {
-      const inner = extractScaledScientificTrigTerm(node.left);
-      if (!inner) {
-        return null;
-      }
-
-      return {
-        ...inner,
-        amplitude: inner.amplitude * rightConstant
-      };
-    }
-  }
-
-  if (node.type === 'binary' && node.operator === '/') {
-    const denominator = tryGetScientificAstConstant(node.right);
-    if (Number.isFinite(denominator) && Math.abs(denominator) > 1e-10) {
-      const inner = extractScaledScientificTrigTerm(node.left);
-      if (!inner) {
-        return null;
-      }
-
-      return {
-        ...inner,
-        amplitude: inner.amplitude / denominator
-      };
-    }
-  }
-
-  return null;
+  if (!['+', '-'].includes(node.operator)) return null;
+  const sign = node.operator === '+' ? 1 : -1;
+  const a = left ? left.offset : leftValue;
+  const b = right ? right.offset : rightValue;
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+  const offset = a + sign * b;
+  if (!left) return { ...right, amplitude: sign * right.amplitude, offset };
+  if (!right) return { ...left, offset };
+  if (left.base !== right.base || left.linear.slope !== right.linear.slope || left.linear.intercept !== right.linear.intercept) return null;
+  if (left.func === right.func) return { ...left, amplitude: left.amplitude + sign * right.amplitude, offset };
+  if (![left.func, right.func].every(fn => ['sin', 'cos'].includes(fn))) return null;
+  const sine = left.func === 'sin' ? left.amplitude : sign * right.amplitude;
+  const cosine = left.func === 'cos' ? left.amplitude : sign * right.amplitude;
+  if (!sine || !cosine) return null;
+  const phase = radiansToAngle(Math.atan(cosine / sine), angle);
+  return {
+    func: 'sin', amplitude: Math.sign(sine) * Math.hypot(sine, cosine), offset,
+    linear: { slope: left.linear.slope, intercept: left.linear.intercept + phase },
+    mixed: left.linear.intercept === 0
+  };
 }
 
-function extractScientificLinearTerm(node) {
+// Absolute values fold the negative half-wave. A squared tangent has
+// the same zeroes and poles as tangent, with a turn at each zero.
+function buildFoldedWaveAnalysis(expression, family, angle, units, y0) {
+  const { func, amplitude } = family;
+  const cosine = func === 'cos' || func === 'cot';
+  const bounded = func === 'sin' || func === 'cos';
+  const positive = amplitude > 0;
+  const q = units.quarterValue;
+  const solve = x => x ? formatExactTrigSolvedFamily(x, units.halfFamily, family, angle)
+    : formatExactTrigSolvedFamily(units.halfFamily, family, angle);
+  const zero = solve(cosine ? q : 0);
+  const other = solve(cosine ? 0 : q);
+  const min = Math.min(0, amplitude);
+  const max = Math.max(0, amplitude);
+  const turns = family.linear.intercept / q;
+  const row = (a, b, up) => createExactTrigIntervalRow(a, b, units.halfFamily, family, angle,
+    up === (amplitude * family.linear.slope > 0) ? GRAPH_ANALYSIS_STRINGS.monotonicityIncreasing
+      : GRAPH_ANALYSIS_STRINGS.monotonicityDecreasing);
+  const low = ['(' + zero + ', 0)'];
+  const high = bounded ? ['(' + other + ', ' + formatGraphAnalysisNumber(amplitude) + ')'] : [];
+  return exactGraphResult(expression, {
+    domain: bounded ? 'x ∈ ℝ' : 'x ≠ ' + other,
+    range: bounded ? formatExactTrigBoundedRange(min, max) : positive ? 'y ∈ [0, ∞)' : 'y ∈ (-∞, 0]',
+    roots: [zero], y0, poles: bounded ? [] : [other], minima: positive ? low : high, maxima: positive ? high : low,
+    parity: Math.abs(turns - Math.round(turns)) < 1e-8 ? GRAPH_ANALYSIS_STRINGS.parityEven : GRAPH_ANALYSIS_STRINGS.parityNeither,
+    period: 'T = ' + formatExactTrigPeriod(units.halfValue, family, angle),
+    rows: [row(0, q, !cosine), row(q, units.halfValue, cosine)]
+  });
+}
+
+function buildBoundedWaveAnalysis(expression, family, angle, units, parity, y0) {
+  const sine = family.func === 'sin';
+  const { offset, amplitude } = family;
+  const max = offset + Math.abs(amplitude);
+  const min = offset - Math.abs(amplitude);
+  const crest = sine ? units.quarterValue : null;
+  const trough = sine ? units.threeQuarterValue : units.halfValue;
+  const solved = value => value == null
+    ? formatExactTrigSolvedFamily(units.fullFamily, family, angle)
+    : formatExactTrigSolvedFamily(value, units.fullFamily, family, angle);
+  const center = sine ? null : units.quarterValue;
+  const roots = [];
+  const ratio = -offset / amplitude;
+  if (offset === 0) {
+    roots.push(sine ? formatExactTrigSolvedFamily(units.halfFamily, family, angle)
+      : formatExactTrigSolvedFamily(center, units.halfFamily, family, angle));
+  } else if (Math.abs(ratio) === 1) {
+    roots.push(solved(ratio > 0 ? crest : trough));
+  } else if (Math.abs(ratio) < 1) {
+    const first = radiansToAngle(sine ? Math.asin(ratio) : Math.acos(ratio), angle);
+    roots.push(solved(first), solved(sine ? units.halfValue - first : -first));
+  }
+  const bends = [formatExactTrigPoint(center, units.halfFamily, family, angle, offset)];
+  if (family.transform === 'cube') {
+    // (sin³ t)'' = 3 sin t (2 - 3 sin² t), and similarly for cos³.
+    const u = Math.sqrt(2 / 3);
+    const first = radiansToAngle(sine ? Math.asin(u) : Math.acos(u), angle);
+    const second = sine ? units.halfValue - first : -first;
+    for (const x of [first, second]) {
+      bends.push(formatExactTrigPoint(x, units.fullFamily, family, angle, amplitude * u ** 3),
+        formatExactTrigPoint(x + units.halfValue, units.fullFamily, family, angle, -amplitude * u ** 3));
+    }
+  }
+  return exactGraphResult(expression, {
+    range: formatExactTrigBoundedRange(min, max), roots, y0,
+    minima: [formatExactTrigPoint(amplitude > 0 ? trough : crest, units.fullFamily, family, angle, min)],
+    maxima: [formatExactTrigPoint(amplitude > 0 ? crest : trough, units.fullFamily, family, angle, max)],
+    bends, parity, period: 'T = ' + formatExactTrigPeriod(units.fullValue, family, angle),
+    rows: sine ? buildExactSinMonotonicityRows(family, units, angle) : buildExactCosMonotonicityRows(family, units, angle)
+  });
+}
+
+function extractScientificLinearTerm(node, angle) {
   if (!node) {
     return null;
   }
@@ -3491,13 +3947,13 @@ function extractScientificLinearTerm(node) {
     return { slope: 1, intercept: 0 };
   }
 
-  const constantValue = tryGetScientificAstConstant(node);
+  const constantValue = tryGetScientificAstConstant(node, angle);
   if (Number.isFinite(constantValue)) {
     return { slope: 0, intercept: constantValue };
   }
 
   if (node.type === 'unary' && (node.operator === '+' || node.operator === '-')) {
-    const inner = extractScientificLinearTerm(node.argument);
+    const inner = extractScientificLinearTerm(node.argument, angle);
     if (!inner) {
       return null;
     }
@@ -3508,8 +3964,8 @@ function extractScientificLinearTerm(node) {
   }
 
   if (node.type === 'binary' && (node.operator === '+' || node.operator === '-')) {
-    const left = extractScientificLinearTerm(node.left);
-    const right = extractScientificLinearTerm(node.right);
+    const left = extractScientificLinearTerm(node.left, angle);
+    const right = extractScientificLinearTerm(node.right, angle);
     if (!left || !right) {
       return null;
     }
@@ -3520,24 +3976,24 @@ function extractScientificLinearTerm(node) {
   }
 
   if (node.type === 'binary' && node.operator === '*') {
-    const leftConstant = tryGetScientificAstConstant(node.left);
-    const rightConstant = tryGetScientificAstConstant(node.right);
+    const leftConstant = tryGetScientificAstConstant(node.left, angle);
+    const rightConstant = tryGetScientificAstConstant(node.right, angle);
 
     if (Number.isFinite(leftConstant)) {
-      const right = extractScientificLinearTerm(node.right);
+      const right = extractScientificLinearTerm(node.right, angle);
       return right ? { slope: leftConstant * right.slope, intercept: leftConstant * right.intercept } : null;
     }
 
     if (Number.isFinite(rightConstant)) {
-      const left = extractScientificLinearTerm(node.left);
+      const left = extractScientificLinearTerm(node.left, angle);
       return left ? { slope: rightConstant * left.slope, intercept: rightConstant * left.intercept } : null;
     }
   }
 
   if (node.type === 'binary' && node.operator === '/') {
-    const denominator = tryGetScientificAstConstant(node.right);
+    const denominator = tryGetScientificAstConstant(node.right, angle);
     if (Number.isFinite(denominator) && Math.abs(denominator) > 1e-10) {
-      const numerator = extractScientificLinearTerm(node.left);
+      const numerator = extractScientificLinearTerm(node.left, angle);
       return numerator ? { slope: numerator.slope / denominator, intercept: numerator.intercept / denominator } : null;
     }
   }
@@ -3545,7 +4001,7 @@ function extractScientificLinearTerm(node) {
   return null;
 }
 
-function tryGetScientificAstConstant(node) {
+function tryGetScientificAstConstant(node, angle) {
   if (!node) {
     return null;
   }
@@ -3559,13 +4015,13 @@ function tryGetScientificAstConstant(node) {
   }
 
   if (node.type === 'unary' && (node.operator === '+' || node.operator === '-')) {
-    const value = tryGetScientificAstConstant(node.argument);
+    const value = tryGetScientificAstConstant(node.argument, angle);
     return Number.isFinite(value) ? (node.operator === '-' ? -value : value) : null;
   }
 
   if (node.type === 'binary') {
-    const left = tryGetScientificAstConstant(node.left);
-    const right = tryGetScientificAstConstant(node.right);
+    const left = tryGetScientificAstConstant(node.left, angle);
+    const right = tryGetScientificAstConstant(node.right, angle);
     if (!Number.isFinite(left) || !Number.isFinite(right)) {
       return null;
     }
@@ -3578,13 +4034,13 @@ function tryGetScientificAstConstant(node) {
   }
 
   if (node.type === 'call') {
-    const argument = tryGetScientificAstConstant(node.argument);
+    const argument = tryGetScientificAstConstant(node.argument, angle);
     if (!Number.isFinite(argument)) {
       return null;
     }
 
     try {
-      const value = scientificFunction(node.name, argument, 'RAD');
+      const value = scientificFunction(node.name, argument, angle);
       return Number.isFinite(value) ? value : null;
     } catch {
       return null;
@@ -3621,17 +4077,17 @@ function parseScientificExpressionAst(expression) {
   }
 
   function parseTerm() {
-    let node = parsePower();
+    let node = parseRoot();
     while (peek() && ['*', '/', 'mod'].includes(peek().value)) {
       const operator = consume().value;
-      node = { type: 'binary', operator, left: node, right: parsePower() };
+      node = { type: 'binary', operator, left: node, right: parseRoot() };
     }
     return node;
   }
 
-  function parsePower() {
+  function parseRoot() {
     let node = parseUnary();
-    while (peek() && ['^', 'root', 'logbase'].includes(peek().value)) {
+    while (peek() && ['root', 'logbase'].includes(peek().value)) {
       const operator = consume().value;
       node = { type: 'binary', operator, left: node, right: parseUnary() };
     }
@@ -3644,7 +4100,12 @@ function parseScientificExpressionAst(expression) {
       return { type: 'unary', operator, argument: parseUnary() };
     }
 
-    return parsePrimary();
+    // Use the evaluator's precedence. Powers bind inside a leading
+    // minus, and their right operand can itself be a signed power.
+    const left = parsePrimary();
+    if (peek()?.value !== '^') return left;
+    consume('^');
+    return { type: 'binary', operator: '^', left, right: parseUnary() };
   }
 
   function parsePrimary() {
@@ -3694,6 +4155,7 @@ function parseScientificExpressionAst(expression) {
 }
 
 function detectExactGraphTrigParity(family, units) {
+  if (family.mixed) return GRAPH_ANALYSIS_STRINGS.parityNeither;
   const halfTurns = family.linear.intercept / units.halfValue;
   const isHalfTurnShift = Number.isFinite(halfTurns) && Math.abs(halfTurns - Math.round(halfTurns)) <= 1e-8;
   if (!isHalfTurnShift) {
@@ -3701,7 +4163,7 @@ function detectExactGraphTrigParity(family, units) {
   }
 
   if (['sin', 'tan', 'cot', 'csc'].includes(family.func)) {
-    return GRAPH_ANALYSIS_STRINGS.parityOdd;
+    return family.offset ? GRAPH_ANALYSIS_STRINGS.parityNeither : GRAPH_ANALYSIS_STRINGS.parityOdd;
   }
 
   if (['cos', 'sec'].includes(family.func)) {
@@ -4107,6 +4569,192 @@ function formatGraphPeriodicOffset(offset, family) {
   return offset ? `${offset} + ${family}` : family;
 }
 
+// Universal features of t^p sin(t) and t^p cos(t) in radians. Each
+// bracket below contains one sign change of the indicated derivative.
+// Portal 2 packs these dimensionless constants to avoid single-precision
+// root finding. Scaling and interval selection happen in the game.
+export function sineProfile(quotient, cosine = false, squared = false) {
+  const halfWaves = 32;
+  const power = quotient ? -1 : squared ? 2 : 1;
+  const wave = cosine ? Math.cos : Math.sin;
+  const slope = cosine ? t => -Math.sin(t) : Math.cos;
+  const derivative = t => power * wave(t) + t * slope(t);
+  const curvature = t => (power * (power - 1) - t * t) * wave(t) + 2 * power * t * slope(t);
+  function solve(fn, start) {
+    let lo = start * Math.PI;
+    let hi = lo + Math.PI / 2;
+    const negative = fn(lo) < 0;
+    for (let i = 0; i < 54; i += 1) {
+      const mid = (lo + hi) / 2;
+      if ((fn(mid) < 0) === negative) lo = mid;
+      else hi = mid;
+    }
+    const x = (lo + hi) / 2;
+    return [x, quotient ? wave(x) / x : x ** power * wave(x)];
+  }
+  const turns = [];
+  const bends = [];
+  for (let n = 0; n < halfWaves; n += 1) {
+    // cos(t)/t has no turn before π/2 and no bend before π.
+    if (!quotient || cosine || n) turns.push(solve(derivative, quotient !== cosine ? n : n + 0.5));
+    if (!quotient || !cosine || n) bends.push(solve(curvature, quotient !== cosine ? n + 0.5 : n));
+  }
+  return { limit: halfWaves * Math.PI, turns, bends };
+}
+
+// A sin(t) + B cos(2t) is a quadratic in s = sin(t). Solve on a
+// single full turn, so the extrema repeat outside the visible window.
+function buildHarmonicSum(expression, first, second, angle) {
+  const [wave, double] = first.func === 'sin' ? [first, second] : [second, first];
+  if (wave.func !== 'sin' || double.func !== 'cos' || double.linear.slope !== 2 * wave.linear.slope ||
+      [first, second].some(term => term.transform || term.offset || term.linear.intercept || !term.amplitude)) return null;
+  const a = wave.amplitude * Math.sign(wave.linear.slope);
+  const b = double.amplitude;
+  const speed = Math.abs(wave.linear.slope);
+  const units = getGraphTrigUnits(angle);
+  const q = units.quarterValue;
+  const family = { linear: { slope: speed, intercept: 0 } };
+  const solve = x => x ? formatExactTrigSolvedFamily(x, units.fullFamily, family, angle) :
+    formatExactTrigSolvedFamily(units.fullFamily, family, angle);
+  const value = s => a * s + b * (1 - 2 * s * s);
+  const point = (t, s) => `(${solve(t)}, ${formatGraphAnalysisNumber(value(s))})`;
+  const phases = s => {
+    const phase = radiansToAngle(Math.asin(s), angle);
+    return Math.abs(s) === 1 ? [phase] : [phase, 2 * q - phase];
+  };
+  const roots = graphQuadraticRoots([b, a, -2 * b]).filter(s => Math.abs(s) <= 1)
+    .flatMap(s => phases(s).map(solve));
+  const bends = graphQuadraticRoots([-4 * b, -a, 8 * b]).filter(s => Math.abs(s) < 1)
+    .flatMap(s => phases(s).map(t => point(t, s)));
+  const vertex = a / (4 * b);
+  const turns = [{ t: -q, s: -1 }, { t: q, s: 1 }];
+  if (Math.abs(vertex) < 1) turns.push(...phases(vertex).map(t => ({ t, s: vertex })));
+  turns.sort((left, right) => left.t - right.t);
+  const levels = turns.map(({ s }) => value(s));
+  const minima = [];
+  const maxima = [];
+  const rows = turns.map(({ t, s }, i) => {
+    const next = (i + 1) % turns.length;
+    const rising = levels[next] > levels[i];
+    (rising ? minima : maxima).push(point(t, s));
+    return graphDirection(rising, `(${solve(t)}, ${solve(next ? turns[next].t : 3 * q)})`);
+  });
+  return exactGraphResult(expression, {
+    range: formatExactTrigBoundedRange(Math.min(...levels), Math.max(...levels)), roots, y0: b,
+    minima, maxima, bends, period: 'T = ' + formatExactTrigPeriod(units.fullValue, family, angle), rows
+  });
+}
+
+// Equal weights give a whole interval of minima between two cusps.
+// A linear term can also dominate a sine wave at every point.
+function buildSumAnalysis(expression, ast, angle) {
+  if (!ast || !['+', '-'].includes(ast.operator) || ast.type !== 'binary') return null;
+  const sign = ast.operator === '+' ? 1 : -1;
+  const a = extractGraphFamily(ast.left, angle);
+  const b = extractGraphFamily(ast.right, angle);
+  const f = formatGraphAnalysisNumber;
+  const strings = GRAPH_ANALYSIS_STRINGS;
+  if (a?.func === 'abs' && b?.func === 'abs' && !a.offset && !b.offset) {
+    const weight = a.amplitude * Math.abs(a.linear.slope);
+    if (!weight || weight !== sign * b.amplitude * Math.abs(b.linear.slope)) return null;
+    const [left, right] = [a, b].map(term => -term.linear.intercept / term.linear.slope).sort((x, y) => x - y);
+    if (left === right) return null;
+    const level = weight * (right - left);
+    const positive = weight > 0;
+    return exactGraphResult(expression, {
+      y0: weight * (Math.abs(left) + Math.abs(right)),
+      range: positive ? `y ∈ [${f(level)}, ∞)` : `y ∈ (-∞, ${f(level)}]`,
+      [positive ? 'minima' : 'maxima']: [`x ∈ [${f(left)}, ${f(right)}], y = ${f(level)}`],
+      parity: left === -right ? strings.parityEven : strings.parityNeither,
+      rows: [graphDirection(!positive, `(-∞, ${f(left)})`),
+        { expression: `(${f(left)}, ${f(right)})`, direction: strings.monotonicityConstant },
+        graphDirection(positive, `(${f(right)}, ∞)`)]
+    });
+  }
+  if (a && b) return buildHarmonicSum(expression, a, { ...b, amplitude: sign * b.amplitude }, angle);
+  const wave = a ?? b;
+  if (wave?.func !== 'sin' || wave.transform || wave.linear.intercept || wave.offset || !wave.amplitude) return null;
+  const line = extractScientificLinearTerm(a ? ast.right : ast.left, angle);
+  if (!line?.slope || line.intercept) return null;
+  const m = line.slope * (a ? sign : 1);
+  const speed = Math.abs(wave.linear.slope);
+  if (Math.abs(m) < Math.abs(wave.amplitude * angleToRadians(speed, angle))) return null;
+  const family = getGraphTrigUnits(angle).halfFamily;
+  const x = speed === 1 ? family : `(${family})/${f(speed)}`;
+  const y = m === 1 ? x : `${f(m)}(${x})`;
+  return exactGraphResult(expression, {
+    range: 'y ∈ ℝ', y0: 0, roots: ['x = 0'], parity: strings.parityOdd,
+    bends: [`(${x}, ${y})`], rows: [graphDirection(m > 0)]
+  });
+}
+
+function buildSineEnvelopeAnalysis(expression, ast, angle) {
+  if (!ast || !['*', '/'].includes(ast.operator)) return null;
+  const quotient = ast.operator === '/';
+  let wave = extractGraphFamily(ast.left, angle);
+  let factor = ast.right;
+  if (!quotient && !['sin', 'cos'].includes(wave?.func)) {
+    wave = extractGraphFamily(ast.right, angle);
+    factor = ast.left;
+  }
+  if (!['sin', 'cos'].includes(wave?.func) || wave.offset || wave.transform || wave.linear.intercept) return null;
+  const cosine = wave.func === 'cos';
+  const poly = graphQuadratic(factor, angle);
+  if (!poly || poly[0] || (!poly[1] && !poly[2])) return null;
+  const squared = !!poly[2];
+  if (squared && (quotient || cosine || poly[1])) return null;
+  const frequency = angleToRadians(wave.linear.slope, angle);
+  const speed = Math.abs(frequency);
+  const magnitude = quotient ? speed / poly[1] : squared ? poly[2] / speed ** 2 : poly[1] / speed;
+  const scale = wave.amplitude * magnitude * (cosine ? 1 : Math.sign(frequency));
+  if (!Number.isFinite(scale) || !scale) return null;
+  const profile = sineProfile(quotient, cosine, squared);
+  const odd = cosine || squared;
+  const extent = Math.min(48, profile.limit / speed);
+  const scalePoints = points => points.filter(([x]) => x < extent * speed)
+    .map(([x, y]) => ({ x: x / speed, y: y * scale }));
+  const turns = scalePoints(profile.turns);
+  const bends = scalePoints(profile.bends);
+  const reflect = points => points.map(({ x, y }) => ({ x: -x, y: odd ? -y : y })).reverse();
+  const minima = [];
+  const maxima = [];
+  const rows = [];
+  let increasing = quotient ? scale < 0 : scale > 0;
+  let start = '0';
+  for (const point of [...turns, { x: extent }]) {
+    const end = formatGraphAnalysisNumber(point.x);
+    rows.push(graphDirection(increasing, `(${start}, ${end})`));
+    rows.unshift(graphDirection(odd ? increasing : !increasing, `(-${end}, ${start === '0' ? '0' : '-' + start})`));
+    if (point.y != null) (increasing ? maxima : minima).push(point);
+    increasing = !increasing;
+    start = end;
+  }
+  const points = (list, mirror, origin = false) => [
+    ...reflect(odd ? mirror : list), ...(origin ? [{ x: 0, y: 0 }] : []), ...list
+  ].map(({ x, y }) => formatGraphPoint(x, y));
+
+  const slope = Math.abs(wave.linear.slope);
+  const units = getGraphTrigUnits(angle);
+  const family = cosine ? units.quarter + ' + ' + units.halfFamily : units.halfFamily;
+  const zeros = slope === 1 ? family : `(${family})/${formatGraphAnalysisNumber(slope)}`;
+  const roots = cosine ? (quotient ? [zeros] : ['x = 0', zeros]) : [quotient ? zeros + ', n ≠ 0' : zeros];
+  // The other lobes decay. At every nonzero stationary point of
+  // sin(t)/t, the absolute value is 1/sqrt(1+t²).
+  const firstMinimum = formatGraphAnalysisNumber(profile.turns[0][1] * scale);
+  const peak = formatGraphAnalysisNumber(scale);
+  const range = scale > 0 ? `[${firstMinimum}, ${peak})` : `(${peak}, ${firstMinimum}]`;
+  return exactGraphResult(expression, {
+    domain: quotient ? 'x ∈ (-∞, 0) ∪ (0, ∞)' : 'x ∈ ℝ',
+    range: quotient && !cosine ? 'y ∈ ' + range : 'y ∈ ℝ',
+    roots, y0: quotient ? null : 0, poles: quotient && cosine ? ['x = 0'] : [],
+    minima: points(minima, maxima, !quotient && !odd && scale > 0),
+    maxima: points(maxima, minima, !quotient && !odd && scale < 0),
+    bends: points(bends, bends, !quotient && odd), limits: quotient ? ['y = 0'] : [],
+    parity: odd ? GRAPH_ANALYSIS_STRINGS.parityOdd : GRAPH_ANALYSIS_STRINGS.parityEven,
+    period: GRAPH_ANALYSIS_STRINGS.periodicityNotPeriodic, rows
+  });
+}
+
 function buildNumericGraphAnalysis(expression, angle) {
   const samples = sampleGraphFunction(expression, angle, -48, 48, 0.2);
   const finiteSamples = samples.filter((sample) => Number.isFinite(sample.y));
@@ -4261,11 +4909,14 @@ function classifyGraphCriticalPoint(expression, angle, x) {
   const leftSlope = middle - left;
   const rightSlope = right - middle;
 
-  if (leftSlope < -1e-8 && rightSlope > 1e-8) {
+  // Compare changes to the local magnitude. A fixed absolute threshold
+  // discards genuine flat minima such as x^6 at the origin.
+  const tolerance = 32 * Number.EPSILON * Math.max(Math.abs(left), Math.abs(middle), Math.abs(right));
+  if (leftSlope < -tolerance && rightSlope > tolerance) {
     return 'min';
   }
 
-  if (leftSlope > 1e-8 && rightSlope < -1e-8) {
+  if (leftSlope > tolerance && rightSlope < -tolerance) {
     return 'max';
   }
 
@@ -4273,15 +4924,16 @@ function classifyGraphCriticalPoint(expression, angle, x) {
 }
 
 function isGraphInflectionPoint(expression, angle, x) {
-  const delta = Math.max(5e-4, Math.min(2e-2, (Math.abs(x) * 2e-4) + 5e-4));
-  const left = approximateGraphSecondDerivative(expression, angle, x - delta, delta / 2);
-  const right = approximateGraphSecondDerivative(expression, angle, x + delta, delta / 2);
-
-  return Number.isFinite(left)
-    && Number.isFinite(right)
-    && Math.sign(left) !== Math.sign(right)
-    && Math.abs(left) > 1e-12
-    && Math.abs(right) > 1e-12;
+  // Near a high-order zero, the linear term can round away both
+  // second differences. Widen the stencil until both signs are clear.
+  const initial = Math.min(2e-2, (Math.abs(x) * 2e-4) + 5e-4);
+  for (let delta = initial; delta <= 0.05; delta *= 4) {
+    const left = approximateGraphSecondDerivative(expression, angle, x - delta, delta / 2);
+    const right = approximateGraphSecondDerivative(expression, angle, x + delta, delta / 2);
+    if (!Number.isFinite(left) || !Number.isFinite(right)) return false;
+    if (left && right) return Math.sign(left) !== Math.sign(right);
+  }
+  return false;
 }
 
 function approximateGraphSecondDerivative(expression, angle, x, delta) {
@@ -4293,7 +4945,9 @@ function approximateGraphSecondDerivative(expression, angle, x, delta) {
     return null;
   }
 
-  return previous - (2 * current) + next;
+  const difference = (previous - current) + (next - current);
+  const noise = 32 * Number.EPSILON * Math.max(Math.abs(previous), Math.abs(current), Math.abs(next));
+  return Math.abs(difference) > noise ? difference : 0;
 }
 
 function sampleGraphFunction(expression, angle, start, end, step) {

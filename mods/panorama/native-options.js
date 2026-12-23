@@ -1,7 +1,7 @@
 import themeManifest from '../../assets/themes/data/index.json';
 import translations from 'calculator-native-languages';
 import languageOptions from 'calculator-native-language-options';
-import documents from 'calculator-native-documents';
+import { documents, documentLineCount } from 'calculator-native-documents';
 import { APP_INFO, getCurrencyDetails, getCurrencyName, getModeMeta, getUnitLabel } from '../../scripts/config.js';
 import { getCurrentLocale, t, useLoadedTranslations } from '../../scripts/i18n.js';
 import { commitConverterHistory, commitDateHistory, computeDateResults, getUnitsForCategory, syncConverterValues } from '../../scripts/logic.js';
@@ -131,6 +131,8 @@ export function updateOptionsHud(session) {
     cls('settings_language', 'Open', session.picker?.kind === 'language');
     text('settings_repeat_label', state.settings.repeatEquals ? t('settings.calculation.enabled') : t('settings.calculation.disabled'));
     cls('settings_repeat', 'On', state.settings.repeatEquals);
+    text('settings_achievements_label', t(session.awards.visible ? 'settings.calculation.enabled' : 'settings.calculation.disabled'));
+    cls('settings_achievements', 'On', session.awards.visible);
     text('settings_about_title', APP_INFO.name);
     text('settings_about_description', APP_INFO.version);
     text('settings_link_source_label', `${t('settings.contribute.prefix')} ${t('settings.contribute.link')} ${t('settings.contribute.suffix')}`);
@@ -138,10 +140,10 @@ export function updateOptionsHud(session) {
   cls('settings_document', 'Hidden', !session.document);
   if (session.document) {
     text('document_title', session.document.title);
-    for (let index = 0; index < 60; index += 1) {
+    for (let index = 0; index < documentLineCount; index += 1) {
       const line = session.document.lines[index];
       cls('document_line_' + index, 'Hidden', line === undefined);
-      if (line !== undefined) text('document_line_' + index, line || ' ');
+      if (line !== undefined) text('document_line_' + index, line || '\u00a0');
     }
   }
   cls('option_picker', 'Hidden', !session.picker);
@@ -153,7 +155,8 @@ export function updateOptionsHud(session) {
     const unit = isUnitPicker(kind);
     const currency = kind.startsWith('Currency');
     const scrollList = unit || kind === 'language';
-    const searchLabel = themed ? t('settings.appearance.searchThemes') : setting ? t('settings.language.search') : t('converter.currency.search');
+    const searchLabel = themed || kind === 'graphThemes' ? t('settings.appearance.searchThemes')
+      : setting ? t('settings.language.search') : t('converter.currency.search');
     cls('option_picker', 'ThemePicker', themed);
     cls('option_picker', 'SearchOpen', !!session.picker.showKeyboard);
     cls('option_picker', 'SettingsPicker', setting);
@@ -171,14 +174,14 @@ export function updateOptionsHud(session) {
     text('picker_search_toggle_label', query || searchLabel);
     cls('picker_search', 'Hidden', setting || unit ? !session.picker.showKeyboard : session.picker.options.length <= pickerRows * 2);
     text('picker_filter', query || searchLabel);
-    if ((setting || unit) && !options.length) text('picker_empty', t('settings.menus.noMatches'));
+    if ((setting || unit) && !options.length) text('picker_empty', t('landingPage.menus.noMatches'));
     if (scrollList) {
       updateScrollOptions(session, options);
     } else if (themed) {
       updateThemeOptions(session, options);
     } else {
       const pages = Math.max(1, Math.ceil(options.length / pickerRows));
-      text('picker_page', options.length ? `${page + 1} / ${pages}` : t('settings.menus.noMatches'));
+      text('picker_page', options.length ? `${page + 1} / ${pages}` : t('landingPage.menus.noMatches'));
       cls('picker_prev', 'Inactive', page === 0);
       cls('picker_next', 'Inactive', page + 1 === pages);
       for (let index = 0; index < pickerRows; index += 1) {
@@ -288,7 +291,7 @@ function editDateNumber(session, field, label) {
 export function openGraphTheme(session) {
   setPicker(session, t('graph.theme'), [{ value: 'match-app', label: t('graph.matchAppTheme') }, ...themes], (theme) => {
     state.graphing.theme = theme;
-  });
+  }, 'graphThemes');
 }
 
 export function editGraphBounds(session, field) {
@@ -396,16 +399,20 @@ export function clickOptions(session, id) {
     sections[group] = !(sections[group] ?? true);
   } else if (id.startsWith('settings_link_')) {
     const link = id.slice(14);
-    const lines = documents[link] ?? [link === 'feedback'
-      ? 'https://github.com/ShaunRoselt/calculator/issues'
-      : 'https://github.com/ShaunRoselt/calculator'];
+    const lines = documents[link];
+    if (!lines) return true;
     session.document = { title: settingsTextKeys[id + '_label'] ? t(settingsTextKeys[id + '_label']) : APP_INFO.name, lines };
   } else if (id === 'settings_theme') {
-    setPicker(session, translated('settings.appearance.themeTitle', 'Theme'), appThemes, selectTheme, 'themes');
+    setPicker(session, translated('settings.appearance.themeTitle', 'Theme'), appThemes, theme => {
+      if (theme !== state.settings.theme) session.track('themes', theme);
+      selectTheme(theme);
+    }, 'themes');
     session.picker.selected = state.settings.theme;
   }
   else if (id === 'settings_language') {
     setPicker(session, translated('settings.language.title', 'Language'), settingsLanguages(), (language) => {
+      session.track('languages', state.settings.language);
+      session.track('languages', language);
       state.settings.language = language;
       useCalculatorLanguage();
       persistLanguage();

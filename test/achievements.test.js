@@ -33,6 +33,9 @@ test('conversion, graph and collection progress count distinct items', () => {
   assert.deepEqual(data.unlocked,{});
   record(data, 'convert',convert);
   assert.ok(data.unlocked[41]);
+  record(data, 'convert', {category:'Length',fromUnit:'Kilometers',toUnit:'Miles',
+    fromValue:'1\u202f609.344',toValue:'1\u202f000'});
+  assert.ok(data.unlocked[42]);
   for (const expression of ['x^2','x ^ 2','x²']) record(data, 'plot', {expression,visible:1});
   assert.equal(data.values.plots.length, 1);
   assert.ok(data.unlocked[23]);

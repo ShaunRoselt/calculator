@@ -36,7 +36,7 @@ jobs:
           npm run check
           npm test
 
-      - name: Compare CS2, Dota 2 and the Source 1 preview
+      - name: Compare CS2, Dota 2, P2CE and the Source 1 preview
         env:
           ROSELT_CHAMBER_REFERENCE: ${{ runner.temp }}/calculator-reference.json
         run: |

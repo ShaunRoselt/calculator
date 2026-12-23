@@ -63,7 +63,7 @@ const [nerdamerSource, nerdamerLicense, decimalLicense] = await Promise.all(
 await build({
   entryPoints: [`mods/${game}/controller.js`],
   bundle: true,
-  format: game === 'dota2' ? 'iife' : 'esm',
+  format: ['dota2', 'p2ce'].includes(game) ? 'iife' : 'esm',
   platform: 'neutral',
   target: 'es2022',
   external: ['cs_script/*'],

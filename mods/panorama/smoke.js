@@ -6,6 +6,10 @@ $.Schedule(1, () => {
     if (!result) throw new Error('Missing ' + id);
     return result;
   };
+  const hasClass = (id, name) => {
+    const node = panel(id);
+    return node.BHasClass ? node.BHasClass(name) : node.HasClass(name);
+  };
   let checks = 0;
   function check(ok, message) {
     if (!ok) throw new Error(message);
@@ -23,20 +27,20 @@ $.Schedule(1, () => {
     press('standard_key_17', 'standard_key_19', 'standard_key_18', 'standard_key_23');
     expect('standard_display', '5');
     expect('collection_entry_0', '5');
-    check(panel('mode_achievements').BHasClass('Hidden'), 'Achievements start hidden');
+    check(hasClass('mode_achievements', 'Hidden'), 'Achievements start hidden');
     mode('settings');
     press('settings_achievements');
-    check(panel('settings_achievements').BHasClass('On'), 'Achievements switch');
+    check(hasClass('settings_achievements', 'On'), 'Achievements switch');
     press('settings_back');
     mode('achievements');
     press('award_set_1');
     expect('award_total', '1 of 100 unlocked');
     expect('award_status_2', '1 / 10');
-    check(panel('award_item_1').BHasClass('Earned'), 'First Steps while hidden');
+    check(hasClass('award_item_1', 'Earned'), 'First Steps while hidden');
     press('award_filter_Locked');
-    check(panel('award_item_1').BHasClass('Hidden'), 'Locked filter');
+    check(hasClass('award_item_1', 'Hidden'), 'Locked filter');
     press('award_filter_Unlocked');
-    check(panel('award_item_2').BHasClass('Hidden'), 'Unlocked filter');
+    check(hasClass('award_item_2', 'Hidden'), 'Unlocked filter');
     press('award_filter_All', 'settings_back');
     press('standard_key_23');
     expect('standard_display', '8');
@@ -72,7 +76,7 @@ $.Schedule(1, () => {
     mode('currency');
     press('currency_crypto', 'unit_from', 'picker_search_toggle', 'picker_letter_U', 'picker_letter_S',
       'picker_letter_D', 'scroll_option_0');
-    check(panel('option_picker').BHasClass('Hidden'), 'Currency selection');
+    check(hasClass('option_picker', 'Hidden'), 'Currency selection');
     mode('settings');
     press('settings_theme', 'theme_option_2', 'settings_language', 'scroll_option_1', 'settings_repeat');
     check(panel('mode_title').text !== 'Settings', 'Language');

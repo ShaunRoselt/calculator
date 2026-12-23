@@ -1,4 +1,4 @@
-// Test all three games' event wiring using their generated scripts and panel IDs.
+// Test all games' event wiring using their generated scripts and panel IDs.
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -17,18 +17,22 @@ for (const mode of Object.keys(MODE_META)) {
   assert.ok(layout.some(([id]) => id === 'mode_' + mode), 'Missing web mode in game layout: ' + mode);
 }
 
-function game(filename, dota, intl, storage = {}) {
+function game(filename, local, intl, storage = {}) {
+  const p2ce = filename === process.argv[5];
   const fields = {};
   const events = {};
   const panels = new Map(layout.map(([id, paneltype]) => [id, {
     id, paneltype,
-    Children: () => [],
+    Children: () => [], SetDisableFocusOnMouseDown() {},
     SetHasClass(name, on) { fields[id + ':' + name] = !!on; },
     set text(value) { fields[id + ':text'] = String(value); },
     get text() { return fields[id + ':text'] ?? ''; },
     SetPanelEvent(name, handler) { events[id + ':' + name] = handler; },
   }]));
-  const root = { Children: () => [...panels.values()], GetParent: () => null, FindChildTraverse: () => null };
+  const root = {
+    style: {}, RemoveClass() {}, SetAcceptsFocus() {}, SetFocus() {}, HasClass: () => false,
+    Children: () => [...panels.values()], GetParent: () => null, FindChildTraverse: () => null,
+  };
   const player = { GetPlayerSlot: () => 0, GetPlayerName: () => 'test', GetPlayerPawn: () => null, IsBot: () => false };
   class CustomHudLayout {
     SetHasClassForPlayer(slot, id, name, on) { panels.get(id).SetHasClass(name, on); }
@@ -45,9 +49,19 @@ function game(filename, dota, intl, storage = {}) {
   }
   const context = {
     Instance, CustomHudLayout, Console: { Log() {}, SetConvar() {} }, CSMoveType: { NONE: 0 },
+    UiToolkitAPI: { GetGlobalObject: () => ({}) },
     GameUI: { CustomUIConfig: () => storage },
     GameEvents: { Subscribe(name, handler) { events[name] = handler; } },
-    $: { GetContextPanel: () => root, Schedule(delay, fn) { fn(); }, Msg() {} },
+    $: {
+      GetContextPanel: () => root, Schedule(delay, fn) { fn(); }, Msg() {},
+      persistentStorage: {
+        getItem: () => storage.calculator,
+        setItem(key, record) { storage.calculator = JSON.parse(JSON.stringify(record)); },
+      },
+      RegisterKeyBind(panel, key, fn) { events[key] = fn; },
+      DefineEvent() {},
+      RegisterForUnhandledEvent(name, fn) { events[name] = fn; },
+    },
   };
   if (intl) context.Intl = intl;
   // The CS2 host normally provides this module. Supply its exports in the VM above.
@@ -55,21 +69,22 @@ function game(filename, dota, intl, storage = {}) {
     .replace(/^import .*?from "cs_script\/point_script";$/m, '')
     .replaceAll('import.meta', '({})');
   runInNewContext(script, context, { filename });
-  if (!dota) events.Activate();
+  if (!local) events.Activate();
   function press(id) {
     if (id.startsWith('!')) {
-      if (dota) events.calculator_command({ text: id });
+      if (p2ce) events.RoseltCalculatorCommand(id);
+      else if (local) events.calculator_command({ text: id });
       else events.PlayerChat({ player, text: id });
-    } else if (dota) {
+    } else if (local) {
       assert.ok(events[id + ':onactivate'], 'Missing button handler for ' + id);
       events[id + ':onactivate']();
     } else events.CustomHudClicked({ player, layout: hud, buttonId: id });
   }
   function awards() {
-    const record = dota ? storage.calculator : JSON.parse(JSON.parse(storage.saved)['player:test']);
+    const record = local ? storage.calculator : JSON.parse(JSON.parse(storage.saved)['player:test']);
     return JSON.parse(new Map(record.storage).get(achievementStorageKey));
   }
-  return { fields, press, awards, storage };
+  return { fields, press, awards, storage, key: name => events[name]() };
 }
 
 // Some games have working Intl APIs but silently return English for missing locales.
@@ -107,6 +122,28 @@ function game(filename, dota, intl, storage = {}) {
 
 const cs2 = game(process.argv[2], false);
 const dota = game(process.argv[3], true);
+const p2ce = game(process.argv[5], true);
+{
+  const { fields, key, press } = game(process.argv[5], true);
+  ['key_2', 'mod_shift+key_equal', 'key_pad_3', 'key_pad_enter'].forEach(key);
+  assert.equal(fields['standard_display:text'], '5');
+  key('mod_ctrl+key_z');
+  assert.equal(fields['standard_display:text'], '3');
+  key('mod_ctrl+key_y');
+  assert.equal(fields['standard_display:text'], '5');
+  ['navigation', 'mode_programmer', 'base_HEX'].forEach(press);
+  ['key_a', 'key_b', 'key_backspace'].forEach(key);
+  assert.equal(fields['programmer_display:text'], 'A');
+  ['navigation', 'mode_length'].forEach(press);
+  ['key_delete', 'key_4', 'key_2'].forEach(key);
+  assert.equal(fields['value_from_label:text'], '42');
+  ['navigation', 'mode_date', 'date_mode_toggle', 'date_mode_shift', 'date_edit_days'].forEach(press);
+  ['key_delete', 'key_7', 'key_enter'].forEach(key);
+  assert.equal(fields['date_edit_days_label:text'], '7');
+  ['navigation', 'mode_graphing'].forEach(press);
+  ['key_x', 'mod_shift+key_6', 'key_2', 'key_enter'].forEach(key);
+  assert.equal(fields['graph_entry_0_label:text'], 'x^2');
+}
 // Supply only the DOM properties used by the Source 1 surface adapter.
 const previewFields = {};
 const previewPanels = new Map(layout.map(([id]) => [id, {
@@ -155,9 +192,11 @@ function test(...ids) {
   for (const id of ids) {
     cs2.press(id);
     dota.press(id);
+    p2ce.press(id);
     preview(id);
     for (const [key, value] of Object.entries(cs2.fields)) {
       assert.equal(dota.fields[key], value, 'Dota 2 ' + key + ' after ' + id);
+      assert.equal(p2ce.fields[key], value, 'P2:CE ' + key + ' after ' + id);
       assert.equal(previewFields[key], value, 'Source 1 preview ' + key + ' after ' + id);
     }
     actions.push(id);
@@ -437,18 +476,18 @@ if (process.env.ROSELT_CHAMBER_REFERENCE) {
   test('settings_language', 'picker_search_toggle', ...[...'ENGLISH'].map(c => 'picker_letter_' + c),
     'scroll_option_0', 'settings_back');
   exerciseAwards(test, mode);
-  for (const [host, filename, isDota] of [[cs2, process.argv[2], false], [dota, process.argv[3], true]]) {
+  for (const [host, filename, local] of [[cs2, process.argv[2], false], [dota, process.argv[3], true], [p2ce, process.argv[5], true]]) {
     let data = host.awards();
     assert.deepEqual(achievements.filter(a => !data.unlocked[a.id]).map(a => a.id), [4,5,6,50]);
     // Restore each host's own progress one calculation before the threshold.
     for (const id of [4,5,6]) {
-      const profile = isDota ? host.storage.calculator : JSON.parse(JSON.parse(host.storage.saved)['player:test']);
+      const profile = local ? host.storage.calculator : JSON.parse(JSON.parse(host.storage.saved)['player:test']);
       const entries = new Map(profile.storage);
       data.values.calculations = achievements[id - 1].goal - 1;
       entries.set(achievementStorageKey, JSON.stringify(data));
       const saved = { storage: [...entries] };
-      const store = isDota ? { calculator: saved } : { saved: JSON.stringify({ 'player:test': JSON.stringify(saved) }) };
-      const trial = game(filename, isDota, null, store);
+      const store = local ? { calculator: saved } : { saved: JSON.stringify({ 'player:test': JSON.stringify(saved) }) };
+      const trial = game(filename, local, null, store);
       assert.ok(!trial.awards().unlocked[id] && !trial.awards().unlocked[50]);
       ['navigation','mode_standard','standard_key_17','standard_key_19','standard_key_18','standard_key_23'].forEach(trial.press);
       data = trial.awards();
@@ -457,11 +496,11 @@ if (process.env.ROSELT_CHAMBER_REFERENCE) {
     }
     assert.equal(Object.keys(data.unlocked).length, achievements.length);
   }
-  console.log('All achievements earned in both game controllers, with staged calculation milestones.');
+  console.log('All achievements earned in all three Panorama controllers, with staged calculation milestones.');
 }
-for (const [filename, isDota] of [[process.argv[2], false], [process.argv[3], true]]) {
+for (const [filename, local] of [[process.argv[2], false], [process.argv[3], true], [process.argv[5], true]]) {
   const store = {};
-  const { fields, press, awards } = game(filename, isDota, null, store);
+  const { fields, press, awards } = game(filename, local, null, store);
   assert.equal(fields['mode_achievements:Hidden'], true);
   ['standard_key_17','standard_key_19','standard_key_18','standard_key_23'].forEach(press);
   assert.ok(awards().unlocked[1]);
@@ -483,10 +522,10 @@ for (const [filename, isDota] of [[process.argv[2], false], [process.argv[3], tr
   assert.equal(fields['standard_display:text'], '5');
   assert.equal(fields['mode_achievements:Hidden'], true);
   assert.ok(awards().unlocked[76] && awards().unlocked[77]);
-  const reload = game(filename, isDota, null, store);
+  const reload = game(filename, local, null, store);
   assert.equal(reload.fields['mode_achievements:Hidden'], true);
   ['navigation','mode_settings','settings_achievements','settings_back'].forEach(reload.press);
-  const visible = game(filename, isDota, null, store);
+  const visible = game(filename, local, null, store);
   assert.equal(visible.fields['mode_achievements:Hidden'], false);
   ['navigation','mode_achievements','award_set_8'].forEach(visible.press);
   assert.equal(visible.fields['award_total:text'], '3 of 100 unlocked');
@@ -497,4 +536,4 @@ for (const [filename, isDota] of [[process.argv[2], false], [process.argv[3], tr
 }
 if (process.env.ROSELT_CHAMBER_REFERENCE) writeFileSync(process.env.ROSELT_CHAMBER_REFERENCE, JSON.stringify(reference));
 if (process.env.ROSELT_TEST_ACTIONS) writeFileSync(process.env.ROSELT_TEST_ACTIONS, JSON.stringify(actions));
-console.log(actions.length, 'actions matched in CS2, Dota 2 and the Source 1 JS preview across', Object.keys(cs2.fields).length, 'shared HUD fields.');
+console.log(actions.length, 'actions matched in CS2, Dota 2, P2:CE and the Source 1 JS preview across', Object.keys(cs2.fields).length, 'shared HUD fields.');

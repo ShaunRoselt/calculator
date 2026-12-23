@@ -61,7 +61,7 @@ def build(smoke=False):
         resources = sources(content)
         if smoke:
             with (content / "panorama/scripts/custom_game/calculator.js").open("a") as script:
-                script.write((SOURCE / "smoke.js").read_text())
+                script.write((SOURCE.parent / "panorama/smoke.js").read_text())
         for path in ("layout/custom_game/calculator.xml", "layout/custom_game/custom_ui_manifest.xml"):
             file = Path("panorama") / path
             compile_source(stage / "game/csgo", content / file, output / file.with_suffix(".vxml_c"))

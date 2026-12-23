@@ -1,4 +1,4 @@
-import { click, command, createSession, show } from '../panorama/controller.js';
+import { connectPanels } from '../panorama/panels.js';
 
 // The full-screen calculator normally covers Dota's chat. Reveal it only
 // while the game text box has focus, leaving the calculator state intact.
@@ -13,33 +13,11 @@ function followChat(surface) {
 
 function start() {
   const surface = $.GetContextPanel();
-  const panels = new Map();
-  function register(panel) {
-    const id = panel.id;
-    if (id) panels.set(id, panel);
-    if (panel.paneltype === 'Button') panel.SetPanelEvent('onactivate', () => {
-      click(session, id);
-      save();
-    });
-    for (const child of panel.Children()) register(child);
-  }
-  register(surface);
   const config = GameUI.CustomUIConfig();
-  const session = createSession({
-    text(id, value) { panels.get(id).text = String(value); },
-    cls(id, name, flag) { panels.get(id).SetHasClass(name, !!flag); },
-    capture(open) { surface.hittest = open; },
-  }, config.calculator);
-
-  function save() {
-    config.calculator = { storage: [...session.storage] };
-  }
-  GameEvents.Subscribe('calculator_command', event => {
-    command(session, event.text);
-    save();
+  const { panels, send } = connectPanels(surface, config.calculator, record => {
+    config.calculator = record;
   });
-  show(session);
-  save();
+  GameEvents.Subscribe('calculator_command', event => send(event.text));
   followChat(surface);
   $.Msg('Roselt Calculator HUD ready ', panels.size);
 }

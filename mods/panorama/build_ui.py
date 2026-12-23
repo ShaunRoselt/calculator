@@ -450,7 +450,7 @@ def awards(parent, controls):
                 award_meter(status, f"award_partial_{key}")
 
 
-def generate(addon: Path, content: Path, *, script=None):
+def generate(addon: Path, content: Path, *, script=None, adapt=None):
     controls = json.loads(subprocess.check_output([
         "node", "--input-type=module", "-e",
         "import * as data from './mods/panorama/layout-data.js'; "
@@ -510,9 +510,11 @@ def generate(addon: Path, content: Path, *, script=None):
     button(navigation, "mode_settings", "{s:text}", "Flat NavigationItem GlyphLabel", "nav-settings")
     picker(root, controls)
 
+    base_styles = (addon / "mods/panorama/panorama.css").read_text(encoding="utf-8")
+    if adapt:
+        base_styles = adapt(ui, base_styles)
     ET.indent(ui)
     ET.ElementTree(ui).write(layout, encoding="unicode", short_empty_elements=False)
-    base_styles = (addon / "mods/panorama/panorama.css").read_text(encoding="utf-8")
     plot_steps = controls["graphPlotSteps"]
     plot_colors = ["#4a4d56", "#969ba5", "#d6ab51", *controls["graphColors"]]
     layers = ["grid", "axes", "trace", *map(str, range(len(controls["graphColors"])))]

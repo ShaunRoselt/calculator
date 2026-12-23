@@ -8,7 +8,9 @@ from xml.etree import ElementTree as ET
 
 SOURCE = Path(__file__).resolve().parent
 sys.path.insert(0, str(SOURCE.parent / "dota2"))
+sys.path.insert(0, str(SOURCE.parent))
 from build import sources
+from p2ce.build import sources as p2ce_sources
 from build_ui import generate
 from compiler import ADDON, bundle
 
@@ -17,6 +19,7 @@ def check():
     with tempfile.TemporaryDirectory() as directory:
         folder = Path(directory)
         sources(folder)
+        p2ce_sources(folder / "p2ce")
         bundle("cs2", folder / "cs2.mjs")
         bundle("source1", folder / "source1.mjs")
         path = Path("panorama/layout/custom_game/calculator.xml")
@@ -30,10 +33,14 @@ def check():
         panels = [(node.get("id"), node.tag) for node in layout.iter() if node.get("id")]
         if len(dict(panels)) != len(panels):
             raise ValueError("Duplicate Panorama panel IDs")
-        print(f"Identical CS2 and Dota 2 calculator layouts ({len(panels)} named panels).", flush=True)
+        strata = ET.parse(folder / "p2ce/panorama/layout/pages/roselt_calculator.xml")
+        if panels != [(node.get("id"), node.tag) for node in strata.iter() if node.get("id")]:
+            raise ValueError("P2:CE panels differ from the Source 2 HUD")
+        print(f"Matching CS2, Dota 2 and P2:CE controls ({len(panels)} named panels).", flush=True)
         subprocess.run(
             ["node", SOURCE / "check_parity.js", folder / "cs2.mjs",
-             folder / "panorama/scripts/custom_game/calculator.js", folder / "source1.mjs"],
+             folder / "panorama/scripts/custom_game/calculator.js", folder / "source1.mjs",
+             folder / "p2ce/panorama/scripts/roselt/calculator.js"],
             cwd=ADDON, input=json.dumps(panels), text=True, check=True,
         )
 

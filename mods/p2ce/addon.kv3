@@ -1,0 +1,15 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:generic:version{7412167c-06e9-4698-aff2-e63eb59037e7} -->
+{
+    mod = "Roselt Calculator"
+    description = "A full-screen calculator with Standard, Scientific, Graphing, Programmer, Date calculation and unit converters. Press Esc to access the pause menu."
+    type = "map"
+    id = 0
+    thumbnail = ".assets/thumb.png"
+    authors = [ "Shaun Roselt" ]
+    dependencies = []
+    tags = [ "Singleplayer" ]
+    ignore = []
+    metadata = {}
+    assets = {}
+    mounted_by_default = false
+}

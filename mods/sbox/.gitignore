@@ -1,0 +1,14 @@
+.sbox/
+.vs/
+.vscode/
+*.csproj
+*.sln
+*.slnx
+*.generated.*
+*.*_c
+*.vpk
+*.los
+obj/
+bin/
+Properties/
+Exports/

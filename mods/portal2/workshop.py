@@ -11,7 +11,8 @@ import zipfile
 from build import HERE, WORK, block, build, entity
 from steam_cloud import check_size, MAX_FILE_BYTES, MAX_WRITE_BYTES
 from source1.bake import measure_hud
-from source1.bake.resources import compile_ui, literal, texture
+from source1.bake.resources import literal
+from source1.bake.sheets import compile_sheets
 
 SOURCE = HERE / 'chamber'
 SOURCE1 = HERE.parent / 'source1'
@@ -19,39 +20,15 @@ STAGE = WORK / 'chamber'
 
 
 def resources():
-    assets = {}
-    textures = {}
-    frame_counts = {}
     entities = [entity('info_target', 'rc_surface', spawnflags=1)]
     count = 1250
-
-    def sheet(key, images, *, opaque=False):
-        """Sprite frame indices in Source wrap at the last frame."""
-        frame_counts[key] = len(images)
-        # Preserve fine borders and flag diagonals in the translucent theme
-        # picker as well as in the opaque icons and backgrounds.
-        preview = key == 'themeCard' or key.startswith('previews')
-        frames = [texture(im, opaque=opaque, lossless=preview) for im in images]
-        assert frames and len(frames) <= 255 and len({len(f) for f in frames}) == 1
-        if len(frames)>1:
-            frames.append(frames[-1])
-        header = bytearray(frames[0][:80])
-        struct.pack_into('<H',header,24,len(frames))
-        name = 'sprites/roselt_map/'+key
-        # Cards with different heights can share identical rounded ends.
-        # Keep the material names stable and store the texture just once.
-        data = bytes(header)+b''.join(f[80:] for f in frames)
-        base = textures.setdefault(data, name)
-        assets['materials/'+base+'.vtf'] = data
-        assets['materials/'+name+'.vmt'] = block('Sprite', {
-            '$basetexture':base, '$spriterendermode':2, '$spriteorientation':'vp_parallel',
-            '$translucent':1, '$vertexcolor':1, '$vertexalpha':1, '$ignorez':1})
+    source, assets, models, frame_counts = compile_sheets(WORK, count)
+    for key, model in models.items():
         # Precache on map load. All drawable slots use the largest frame count
         # at spawn so changing model keeps the whole range addressable.
         entities.append(entity('env_sprite','rc_asset_'+key,'-80 0 0',scale=0.1,
-            spawnflags=1,parentname='rc_surface',rendermode=2,renderamt=255,model=name+'.vmt'))
+            spawnflags=1,parentname='rc_surface',rendermode=2,renderamt=255,model=model))
 
-    source = compile_ui(WORK, count, sheet)
     # The independent replay takes the exact source before adding game code.
     shared = source
     for part in ('sprites.nut', 'session.nut'):

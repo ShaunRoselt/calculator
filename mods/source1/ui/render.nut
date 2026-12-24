@@ -24,7 +24,7 @@ function inlineBand(px,py,w,h,tint,z,opacity=255){
 function rect(px,py,w,h,tint,z,opacity=255){
     local key=w+"x"+h
     if(!(key in shapes))return
-    local factor=key=="1920x1080"?30:key=="1520x1026"?38:key=="288x1026"?18:1
+    local factor=key in tileFactors?tileFactors[key]:1
     local shape=shapes[key]
     if(shape in strips){
         local step=strips[shape]

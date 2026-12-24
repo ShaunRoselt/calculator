@@ -1,5 +1,6 @@
 // Run from the repository root with the Squirrel interpreter after a map build.
 // Load the same generated table of keys, units and hit targets that ships in the BSP.
+dofile("mods/source1/pointer.nut")
 dofile("mods/portal2/input.nut")
 dofile(".build-tools/portal2/chamber/runtime.nut")
 local checks=0

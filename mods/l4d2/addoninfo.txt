@@ -1,0 +1,11 @@
+"AddonInfo"
+{
+    "addonSteamAppID" "550"
+    "addonTitle" "Roselt Calculator"
+    "addonVersion" "1.0"
+    "addonAuthor" "Shaun Roselt"
+    "addonDescription" "A standalone calculator. Choose Single Player and the Roselt Calculator campaign."
+    "addonContent_Campaign" "1"
+    "addonContent_Maps" "1"
+    "addonContent_Scripts" "1"
+}

@@ -1,0 +1,34 @@
+{
+  "__guid": "a39bbcbe-61f0-4934-bb69-b46b58f4ca79",
+  "GameObjects": [
+    {
+      "__guid": "7708869e-af05-4a0f-9266-4f870816225b",
+      "Name": "Calculator",
+      "Enabled": true,
+      "Components": [
+        {
+          "__type": "Sandbox.CameraComponent",
+          "__guid": "a5ff1b89-2ddd-498a-968e-1ad73c90c113",
+          "IsMainCamera": true,
+          "ClearFlags": "All",
+          "BackgroundColor": "0.12157,0.12549,0.14510,1"
+        },
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "03e728d5-d9f4-411e-a48f-4368e31ed684",
+          "AutoScreenScale": false,
+          "Scale": 1,
+          "Opacity": 1
+        },
+        {
+          "__type": "Roselt.CalculatorScreen",
+          "__guid": "05697905-daf4-4fa4-9f14-ceac846281d0"
+        }
+      ]
+    }
+  ],
+  "Title": "Roselt Calculator",
+  "ResourceVersion": 1,
+  "__references": [],
+  "__version": 1
+}

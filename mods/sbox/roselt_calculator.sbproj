@@ -1,0 +1,25 @@
+{
+  "Title": "Roselt Calculator",
+  "Type": "game",
+  "Org": "shaunroselt",
+  "Ident": "roselt_calculator",
+  "Schema": 1,
+  "PublishUsedAssetsOnly": false,
+  "PackageReferences": [],
+  "Metadata": {
+    "MinPlayers": 1,
+    "MaxPlayers": 1,
+    "GameNetworkType": "SinglePlayer",
+    "MapSettings": {
+      "NeedsMap": false,
+      "UseCreateGameModal": false
+    },
+    "StartupScene": "scenes/calculator.scene",
+    "WorkshopId": 3862161965,
+    "RecommendedMinPlayers": 1,
+    "RecommendedMaxPlayers": 1,
+    "WorkshopTags": [
+      "Casual"
+    ]
+  }
+}

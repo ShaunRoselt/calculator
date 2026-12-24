@@ -1,0 +1,19 @@
+@using Sandbox
+@inherits PanelComponent
+@namespace Roselt
+
+<root>
+    <label class="loading">Loading Roselt Calculator…</label>
+    <CalculatorWebPanel @ref="Browser" class="calculator" />
+</root>
+
+@code
+{
+    private CalculatorWebPanel Browser;
+
+    protected override void OnTreeFirstBuilt()
+    {
+        Browser.Url = "https://calculator.apps.shaunroselt.com/app.html";
+        Browser.Focus();
+    }
+}

@@ -21,9 +21,10 @@ The **Check** job runs the web tests and the generated controller comparisons on
 | [portal2](portal2/README.md) | Portal 2 input, camera, sprite drawing and Workshop chamber packaging. |
 | [cs2](cs2/README.md) | CS2 map, bindings and Workshop build. |
 | [dota2](dota2/README.md) | Dota 2 custom game, bindings and Workshop build. |
+| [sbox](sbox/README.md) | s&box game, full-screen WebPanel for the deployed calculator and Linux launcher. |
 
 To change how a control looks across games, start with the [layout](panorama/build_ui.py) and [styles](panorama/panorama.css). For a Source 1 control that changes size or content while the calculator is running, check the corresponding [drawing and input bounds](source1/ui/) as well. Rebuild the chamber without `--cached` after editing the layout, styles, translations or artwork.
 
 The Portal 2 map contains its own scripts and artwork. Players only need the Workshop chamber. A future Source 1 integration can reuse the calculator and screens while supplying the game-specific functions described in the [Source 1 guide](source1/README.md#what-a-game-integration-supplies).
 
-The Settings reader uses [shared document text](panorama/documents.js) generated from the repository README, release notes and license. Rebuild all four mods when these files change. The Portal 2 build measures line breaks in the shared layout and packs the text into the chamber. Use the [in-game document test](portal2/README.md) to check scrolling and clipping.
+The Settings reader uses [shared document text](panorama/documents.js) generated from the repository README, release notes and license. Rebuild CS2, Dota 2, Portal 2 and P2:CE when these files change. The s&box game picks up website changes after deployment. The Portal 2 build measures line breaks in the shared layout and packs the text into the chamber. Use the [in-game document test](portal2/README.md) to check scrolling and clipping.

@@ -1,4 +1,4 @@
-"""Pack a single Portal 2 chamber. Only the authoring machine runs Electron."""
+"""Pack standalone calculator chambers for Portal 2 and its derivatives."""
 import argparse
 from io import BytesIO
 from pathlib import Path
@@ -8,7 +8,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 import zipfile
 
-from build import HERE, WORK, block, build, entity
+from build import GAME, GAMES, HERE, WORK, build, entity
 from steam_cloud import check_size, MAX_FILE_BYTES, MAX_WRITE_BYTES
 from source1.bake import measure_hud
 from source1.bake.resources import literal
@@ -19,7 +19,7 @@ SOURCE1 = HERE.parent / 'source1'
 STAGE = WORK / 'chamber'
 
 
-def resources():
+def resources(game='portal2'):
     entities = [entity('info_target', 'rc_surface', spawnflags=1)]
     count = 1250
     source, assets, models, frame_counts = compile_sheets(WORK, count)
@@ -31,6 +31,7 @@ def resources():
 
     # The independent replay takes the exact source before adding game code.
     shared = source
+    source += 'timeMachine <- ' + literal(game == 'twtm') + '\n'
     for part in ('sprites.nut', 'session.nut'):
         source += (SOURCE / part).read_text() + '\n'
     for i in range(count+2):
@@ -91,7 +92,7 @@ def test_chamber(base, driver):
 
 def pack(test=False, bake=True, replay=False, pickers=False, preferences=False, documents=False,
          samples=False, trace_frames=False, analysis=False, controls=False, input_only=False, scroll=False,
-         suite=None, scroll_stress=False):
+         suite=None, scroll_stress=False, game='portal2'):
     flags = {'test': test, 'input': input_only, 'replay': replay, 'analysis': analysis,
              'pickers': pickers, 'preferences': preferences, 'documents': documents,
              'trace-frames': trace_frames, 'controls': controls, 'scroll': scroll,
@@ -99,20 +100,27 @@ def pack(test=False, bake=True, replay=False, pickers=False, preferences=False, 
     selected = [name for name, enabled in flags.items() if enabled]
     if len(selected) > 1 or (suite is not None and (not suite or selected or set(suite).difference(SUITE_TARGETS))):
         raise ValueError('Choose one test or a suite of named tests')
+    destination = None if suite else GAMES[game].maps(GAME)
+    output = WORK.parent / game
     if bake:
         measure_hud(WORK)
     targets = dict.fromkeys(suite) if suite else selected or ['release']
-    chamber = resources()
+    chamber = resources(game)
     for target in targets:
-        folder = WORK/'suite'/target if suite else None
-        if folder:
-            folder.mkdir(parents=True, exist_ok=True)
+        folder = output/'suite'/target if suite else output
+        folder.mkdir(parents=True, exist_ok=True)
         test = target != 'release'
-        pack_map(test_chamber(chamber, target) if test else chamber, test=test, output_dir=folder)
+        path = pack_map(test_chamber(chamber, target) if test else chamber,
+                        test=test, output_dir=folder, game=game)
+        if destination:
+            shutil.copy2(path, destination / path.name)
+            if not test:
+                (output/'workshop').mkdir(exist_ok=True)
+                shutil.copyfile(path, output/'workshop'/path.name)
 
 
-def pack_map(chamber, *, test, output_dir=None):
-    path = build(chamber=chamber, output_dir=output_dir)
+def pack_map(chamber, *, test, output_dir, game):
+    path = build(chamber=chamber, output_dir=output_dir, game=game)
     contents = path.read_bytes()
     offset, size = struct.unpack_from('<ii',contents,8+40*16)
     with zipfile.ZipFile(BytesIO(contents[offset:offset+size])) as z:
@@ -128,14 +136,14 @@ def pack_map(chamber, *, test, output_dir=None):
                   f'for {len(contents) / mib:.2f} MiB. '
                   f'Limits are {MAX_WRITE_BYTES // mib} MiB per write and {MAX_FILE_BYTES // mib} MiB per file.')
             assert not any(key in contents for key in (b'rc_test', b'quit', b'replayBatch', b'+attack', b'PROBE'))
-            if output_dir is None:
-                (WORK/'workshop').mkdir(exist_ok=True)
-                shutil.copyfile(path, WORK/'workshop'/path.name)
         print('Packed',len(z.namelist()),'native resources.')
+    return path
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--game', choices=GAMES, default='portal2',
+                        help='Select the chamber installation and output directory')
     parser.add_argument('--cached', action='store_false', dest='bake', help='Use the existing HUD measurements')
     tests = parser.add_mutually_exclusive_group()
     tests.add_argument('--suite', nargs='+', choices=SUITE_TARGETS,

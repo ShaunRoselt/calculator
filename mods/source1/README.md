@@ -1,6 +1,6 @@
 # Shared Source 1 calculator
 
-[Portal 2](../portal2/README.md), [Team Fortress 2 and Left 4 Dead 2](solo/README.md) use the same calculator screens, logic, pointer movement and artwork.
+[Portal 2](../portal2/README.md), [Thinking with Time Machine](../twtm/README.md), [Team Fortress 2 and Left 4 Dead 2](solo/README.md) use the same calculator screens, logic, pointer movement and artwork.
 
 ## Where to change the interface
 
@@ -29,9 +29,9 @@ The label packer keeps each shaped text run intact, including joined letters, co
 
 ## What a game integration supplies
 
-All three ports use [pointer.nut](pointer.nut) for look deltas, mouse speed, scrolling and right-click timing. TF2 and Left 4 Dead 2 use a [fixed camera](solo/session.nut) and [networked sprites](solo/sprites.nut).
+All four ports use [pointer.nut](pointer.nut) for look deltas, mouse speed, scrolling and right-click timing. TF2 and Left 4 Dead 2 use a [fixed camera](solo/session.nut) and [networked sprites](solo/sprites.nut).
 
-Portal 2 maps look and fire events to calculator actions in [input.nut](../portal2/input.nut). Its [sprite code](../portal2/chamber/sprites.nut) implements `put()` and `hideSlot()`. Its [session code](../portal2/chamber/session.nut) attaches the display to the viewmodel, schedules updates and adds the camera blur control. [workshop.py](../portal2/workshop.py) assembles the chamber.
+Portal 2 and Thinking with Time Machine map look and fire events to calculator actions in [input.nut](../portal2/input.nut). Their [sprite code](../portal2/chamber/sprites.nut) implements `put()` and `hideSlot()`. The [session code](../portal2/chamber/session.nut) attaches the display to the viewmodel, schedules updates and adds the camera blur control. [workshop.py](../portal2/workshop.py) assembles the chamber for the chosen game.
 
 Keep those choices local to each game. In particular, games with multiple players need a way to keep each player's data, input and visible controls separate. Reuse the screens and calculations here before adding a second copy of a control.
 

@@ -30,7 +30,9 @@ function hideSlot(i){
     item[7]=-1
 }
 function put(i,key,frame,px,py,z,scale,tint,opacity=255){
-    local depth=0.015+0.14*z
+    // The older TWTM client adds weapon sway to the viewmodel. Project the
+    // same pixels farther away so a turn moves the HUD by at most a pixel.
+    local depth=timeMachine?5.45+0.35*z:0.015+0.14*z
     scale*=depth/z;z=depth
     local cache=slot(i), obj=cache[0]
     if(cache[1]!=key){

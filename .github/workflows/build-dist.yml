@@ -42,7 +42,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends librsvg2-bin
-          python3 -m unittest mods.portal2.test_steam_cloud
+          python3 -m unittest mods.portal2.test_steam_cloud mods.portal2.test_games
           python3 mods/panorama/check_parity.py
 
   linux:

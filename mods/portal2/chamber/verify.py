@@ -444,8 +444,20 @@ def check_scroll(run, screenshot_dir):
     print(f'{image.width}x{image.height} passed, {len(names)*cycles*4} drags, peak {peak} changed pixels')
 
 
+def check_twtm_motion(panels):
+    """Bound motion in pixels on the older client, which adds viewmodel sway."""
+    # Check both directions to catch disappearing ink as well as new ink.
+    # Allow one pixel for rasterization, including the edges of each letter.
+    for panel in panels[1:]:
+        for before, after in ((panels[0], panel), (panel, panels[0])):
+            ink = before.convert('L').point(lambda value: 255 if value > 115 else 0)
+            nearby = after.convert('L').point(lambda value: 255 if value > 95 else 0)
+            if ImageChops.subtract(ink, nearby.filter(ImageFilter.MaxFilter(3))).getbbox():
+                raise ValueError('History text changed or moved more than one pixel')
+
+
 def check(log_path, screenshot_dir, pickers=False, preferences=False, documents=False, readouts=False,
-          trace_frames=False, workshop_frames=None, scroll=False):
+          trace_frames=False, workshop_frames=None, scroll=False, game='portal2'):
     log = log_path.read_text(errors='replace')
     marker = 'Host_NewGame on map roselt_native_test'
     if marker not in log:
@@ -768,7 +780,9 @@ def check(log_path, screenshot_dir, pickers=False, preferences=False, documents=
         raise ValueError('History panel lacks visible text')
     drift = max(high for other in panels[1:]
                 for _, high in ImageChops.difference(panels[0], other).getextrema())
-    if drift > 12:
+    if game == 'twtm':
+        check_twtm_motion(panels)
+    elif drift > 12:
         raise ValueError(f'History panel shifted or changed during movement (maximum channel difference {drift})')
     # Compare the same row before and after a language/theme switch. New
     # entries displace the older text by one row. Allow a pixel of raster
@@ -786,14 +800,17 @@ def check(log_path, screenshot_dir, pickers=False, preferences=False, documents=
             mismatch = ImageChops.subtract(a, b.filter(ImageFilter.MaxFilter(3))).histogram()[255]
             if bright < 100 or mismatch > bright * 0.04:
                 raise ValueError(f'History text changed between screenshots {original} and {later}')
+    motion = ('History text stayed within one pixel' if game == 'twtm' else
+              f'maximum History panel channel difference {drift}/255')
     print(f'{width}x{height} passed, {len(files)} shots, maximum deviation {max(map(float, checks)):.3f}px, '
-          f'maximum History panel channel difference {drift}/255')
+          f'{motion}')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('log', type=Path)
     parser.add_argument('screenshots', type=Path)
+    parser.add_argument('--game', choices=('portal2', 'twtm'), default='portal2')
     tests = parser.add_mutually_exclusive_group()
     tests.add_argument('--pickers', action='store_true')
     tests.add_argument('--scroll', action='store_true')
@@ -807,4 +824,4 @@ if __name__ == '__main__':
     if args.workshop_frames and not args.trace_frames:
         parser.error('--workshop-frames requires --trace-frames')
     check(args.log, args.screenshots, args.pickers, args.preferences, args.documents, args.readouts,
-          args.trace_frames, args.workshop_frames, args.scroll)
+          args.trace_frames, args.workshop_frames, args.scroll, args.game)

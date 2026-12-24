@@ -26,12 +26,12 @@ def box(start, end):
     return block('solid', {}, sides)
 
 
-def room():
+def room(minimum=(-1152, -1152, -1152), maximum=(1152, 1152, 1152)):
     walls = ''
     for i in range(3):
         for sign in [-1, 1]:
-            lo, hi = [-1152] * 3, [1152] * 3
-            lo[i] = -1216 if sign < 0 else 1152
+            lo, hi = list(minimum), list(maximum)
+            lo[i] = minimum[i] - 64 if sign < 0 else maximum[i]
             hi[i] = lo[i] + 64
             walls += box(lo, hi)
     return block('world', dict(id=1, classname='worldspawn', skyname='sky_black_nofog'), walls)

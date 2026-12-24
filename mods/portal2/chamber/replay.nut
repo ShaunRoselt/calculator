@@ -1,5 +1,6 @@
 // Replay the controller fixture in the same Squirrel VM used by the chamber
 // checks. Commands use the same handlers as the chamber's command menu.
+dofile("mods/source1/pointer.nut")
 dofile("mods/portal2/input.nut")
 dofile(".build-tools/portal2/chamber/runtime.nut")
 local explore=vargv.len()>0 && vargv[0]=="--explore"

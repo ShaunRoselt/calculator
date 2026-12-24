@@ -24,7 +24,7 @@ PROTON = Path(os.environ.get('CALCULATOR_PROTON', GAME.parent / 'Proton - Experi
 PREFIX = WORK / 'prefix'
 
 
-def run(args, log):
+def run(args, log, *, cwd=GAME):
     native = os.name == 'nt'
     env = dict(os.environ, STEAM_COMPAT_CLIENT_INSTALL_PATH=str(STEAM),
                STEAM_COMPAT_DATA_PATH=str(PREFIX), WINEDEBUG='-all,err+all')
@@ -32,7 +32,7 @@ def run(args, log):
     if not native:
         args = [PROTON, "runinprefix" if (PREFIX / "pfx").exists() else "run", *args]
     with (WORK / log).open('wb') as output:
-        subprocess.run(args, cwd=GAME, env=env, stdout=output, stderr=subprocess.STDOUT, check=True)
+        subprocess.run(args, cwd=cwd, env=env, stdout=output, stderr=subprocess.STDOUT, check=True)
 
 
 def win(path):
@@ -53,9 +53,9 @@ def compile_room():
     source.write_text(vmf)
 
 
-def write_bsp(entities, assets, name, output_dir=None):
+def write_bsp(entities, assets, name, output_dir=None, *, template=None, l4d2=False):
     # Replace only the entity and pakfile lumps. Keep Valve's brush geometry and visibility.
-    contents = bytearray((WORK / 'room.bsp').read_bytes())
+    contents = bytearray((WORK / 'room.bsp').read_bytes() if template is None else template)
     if contents[:4] != b'VBSP':
         raise ValueError('VBSP did not produce a Source map')
     archive = BytesIO()
@@ -66,7 +66,7 @@ def write_bsp(entities, assets, name, output_dir=None):
             z.writestr(zipfile.ZipInfo(path), data)
     for index, lump in [(0, entities.encode() + b'\0'), (40, archive.getvalue())]:
         contents.extend(b'\0' * (-len(contents) % 4))
-        struct.pack_into('<ii', contents, 8 + 16 * index, len(contents), len(lump))
+        struct.pack_into('<ii', contents, (12 if l4d2 else 8) + 16 * index, len(contents), len(lump))
         contents.extend(lump)
     target = (output_dir or WORK) / (name + '.bsp')
     target.write_bytes(contents)
@@ -111,7 +111,7 @@ def build(smoke=False, chamber=None, *, output_dir=None):
         entities += entity('game_text', target, message='+', color=color, x=0.5, y=0.5,
                            fadein=0, fadeout=0, holdtime=0.11, effect=0, channel=3 if target == 'rc_dark_mouse' else 1, spawnflags=1)
     entities += entity('logic_script', 'rc', vscripts='roselt/main.nut')
-    script = (HERE / 'input.nut').read_bytes() + b'\n'
+    script = (HERE.parent / 'source1/pointer.nut').read_bytes() + (HERE / 'input.nut').read_bytes() + b'\n'
     if chamber:
         entities += chamber['entities']
         # Each suite member gets its own main script. Leave the shared

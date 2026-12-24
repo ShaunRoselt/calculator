@@ -1,0 +1,25 @@
+"mission"
+{
+    "Name" "RoseltCalculator"
+    "Version" "1"
+    "DisplayTitle" "Roselt Calculator"
+    "Description" "Use the mouse to calculate. Right-click for the menu."
+    "Author" "Shaun Roselt"
+    "CampaignTexture" "maps/roselt_calculator"
+    "poster"
+    {
+        "posterImage" "maps/roselt_calculator"
+    }
+    "modes"
+    {
+        "coop"
+        {
+            "1"
+            {
+                "Map" "roselt_calculator"
+                "DisplayName" "Roselt Calculator"
+                "Image" "maps/roselt_calculator"
+            }
+        }
+    }
+}

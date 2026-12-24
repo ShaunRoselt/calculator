@@ -47,13 +47,6 @@ function drawGameCommands(){
     button("rotation",1216,784,160,42,"Motion blur   "+(blur?"On":"Off"),blur)
     label(544,838,"60 Hz helps with quick clicks. It affects other chambers until you turn it off or restart Portal 2.",14,832,"left",dim,0.055)
 }
-function secondary(down){
-    if(down)secondaryAt=Time()+0.55
-    else if(secondaryAt!=null){
-        checkSecondary(Time())
-        if(secondaryAt!=null){secondaryAt=null;emit("menu")}
-    }
-}
 function begin(){
     local vm=Entities.FindByClassname(null,"viewmodel")
     if(vm==null){later(0.1,"start()");return false}

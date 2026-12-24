@@ -1,6 +1,6 @@
 # Shared Source 1 calculator
 
-The [Portal 2 Workshop chamber](../portal2/README.md) uses this code. It is the first game integration. Team Fortress 2 and Left 4 Dead 2 still need their own integration and in-game testing.
+[Portal 2](../portal2/README.md), [Team Fortress 2 and Left 4 Dead 2](solo/README.md) use the same calculator screens, logic, pointer movement and artwork.
 
 ## Where to change the interface
 
@@ -28,6 +28,8 @@ Start in [`draw()` in display.nut](ui/display.nut). The script draws a frame in 
 The label packer keeps each shaped text run intact, including joined letters, combining marks and right-to-left text. It groups similar widths at the same height to limit empty texture space and sprite counts. Run `python3 -m unittest mods.source1.tests.test_words` with Pillow installed to check frame boundaries, whitespace, offsets and pixel coverage.
 
 ## What a game integration supplies
+
+All three ports use [pointer.nut](pointer.nut) for look deltas, mouse speed, scrolling and right-click timing. TF2 and Left 4 Dead 2 use a [fixed camera](solo/session.nut) and [networked sprites](solo/sprites.nut).
 
 Portal 2 maps look and fire events to calculator actions in [input.nut](../portal2/input.nut). Its [sprite code](../portal2/chamber/sprites.nut) implements `put()` and `hideSlot()`. Its [session code](../portal2/chamber/session.nut) attaches the display to the viewmodel, schedules updates and adds the camera blur control. [workshop.py](../portal2/workshop.py) assembles the chamber.
 

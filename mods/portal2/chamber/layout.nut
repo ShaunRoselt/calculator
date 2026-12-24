@@ -3,6 +3,7 @@ dofile(".build-tools/portal2/chamber/runtime.nut")
 if(vargv[0]=="--controls" || vargv[0]=="--collections" || vargv[0]=="--pickers" || vargv[0]=="--graph-options" ||
    vargv[0]=="--awards" || vargv[0]=="--editors"){
     // Collect the real clickable boxes, independently of sprite positions.
+    dofile("mods/source1/pointer.nut")
     dofile("mods/portal2/input.nut")
     function put(i,key,frame,px,py,z,scale,tint,opacity=255){}
     function hideSlot(i){}

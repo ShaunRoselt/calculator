@@ -56,10 +56,11 @@ def math_tables(data):
     return names
 
 
-def compile_ui(work, count, sheet):
+def compile_ui(work, count, sheet, *, tile_factors=(30, 38, 18)):
     """Emit sprite sheets through the game adapter and return the Squirrel source."""
     stage = work / 'chamber'
     data = json.loads((stage / 'controls.json').read_text())
+    tiles=dict(zip([(1920,1080),(1520,1026),(288,1026)],tile_factors))
     layouts=data['layouts']
     shapes, icons = {}, {'delete','date-picker','graph-analyze-function','graph-remove-equation','graph-style-picker'}
     gradients={}
@@ -223,7 +224,7 @@ def compile_ui(work, count, sheet):
         name='rect'+str(i)
         size_map[str(w)+'x'+str(h)]=name
         # Use integer scales for large, square-cornered backgrounds.
-        factor={(1920,1080):30,(1520,1026):38,(288,1026):18}.get((w,h))
+        factor=tiles.get((w,h))
         if factor:
             sw,sh=w//factor,h//factor
             tile=Image.new('RGBA',((sw+3)//4*4,(sh+3)//4*4),(255,255,255,0))
@@ -428,6 +429,7 @@ def compile_ui(work, count, sheet):
     names = {'referenceDate':date.today().strftime('%Y%m%d'),'converters':{k:layouts[k]['title'] for k in data['units'] if k!='currency'},
         'slotCount':count,'glyphMap':{'type':regular,'bold':bold,'big':large,'heavy':heavy},
         'textGroups':packed,
+        'tileFactors':{f'{w}x{h}':v for (w,h),v in tiles.items()},
         'shapes':size_map,'edgeSides':edge_sides,'fieldEdges':field_edges,
         'keyShapes':key_shapes,'strips':strips,'bandFrames':band_frames,'bandWidth':band_width,
         'icons':{name:i for i,name in enumerate(icons)},

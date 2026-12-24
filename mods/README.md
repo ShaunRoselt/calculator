@@ -19,6 +19,7 @@ The **Check** job runs the web tests and the generated controller comparisons on
 | [source1](source1/README.md) | Shared Squirrel calculator, screens, controls and build tools for Source 1 games. Start with [draw() in display.nut](source1/ui/display.nut). |
 | [p2ce](p2ce/README.md) | Portal 2: Community Edition map, Strata Panorama menu and local installation. |
 | [portal2](portal2/README.md) | Shared Portal 2 engine input, camera, sprite drawing and Workshop chamber packaging. |
+| [aperturetag](aperturetag/README.md) | Aperture Tag Workshop chamber and local build instructions. |
 | [twtm](twtm/README.md) | Thinking with Time Machine installation, Workshop instructions and camera checks. |
 | [tf2](source1/solo/README.md) | Team Fortress 2 local training map and Workshop BSP. |
 | [l4d2](source1/solo/README.md) | Left 4 Dead 2 single-player campaign and Workshop VPK. |

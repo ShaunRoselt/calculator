@@ -15,7 +15,7 @@ class Game:
     def root(self, portal2):
         if self.content == 'portal2':
             return portal2
-        return Path(os.environ.get('TWTM_DIR', portal2.parent / self.directory)).resolve()
+        return Path(os.environ.get(self.content.upper() + '_DIR', portal2.parent / self.directory)).resolve()
 
     def maps(self, portal2):
         path = self.root(portal2) / self.content
@@ -26,5 +26,6 @@ class Game:
 
 GAMES = {
     'portal2': Game('620', 'Portal 2', 'portal2', '512 512 -1140'),
+    'aperturetag': Game('280740', 'Aperture Tag', 'aperturetag', '512 512 -1140'),
     'twtm': Game('286080', 'Thinking with Time Machine', 'TWTM', '8192 8192 -64', 16384),
 }

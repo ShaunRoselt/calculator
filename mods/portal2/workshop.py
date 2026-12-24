@@ -1,4 +1,4 @@
-"""Pack a standalone Portal 2 or Thinking with Time Machine chamber."""
+"""Pack standalone calculator chambers for Portal 2 and its derivatives."""
 import argparse
 from io import BytesIO
 from pathlib import Path

@@ -25,7 +25,9 @@ class ChamberGameTests(TestCase):
         root = self.library / 'Thinking with Time Machine'
         self.install(root / 'portal2')  # The base game directory also exists in TWTM.
         twtm = self.install(root / 'TWTM')
+        tag = self.install(self.library / 'Aperture Tag' / 'aperturetag')
         with patch.dict(os.environ, clear=True):
+            self.assertEqual(GAMES['aperturetag'].maps(self.portal), tag)
             self.assertEqual(GAMES['portal2'].maps(self.portal), portal)
             self.assertEqual(GAMES['twtm'].maps(self.portal), twtm)
 
@@ -38,3 +40,12 @@ class ChamberGameTests(TestCase):
             twtm = self.install(other / 'TWTM')
             self.assertEqual(GAMES['twtm'].maps(self.portal), twtm)
             self.assertEqual(GAMES['portal2'].maps(self.portal), portal)
+
+    def test_aperture_tag_override(self):
+        root = self.library / 'Alternate library' / 'Aperture Tag'
+        with patch.dict(os.environ, APERTURETAG_DIR=str(root), TWTM_DIR=str(self.library)):
+            self.install(root / 'portal2')
+            with self.assertRaises(FileNotFoundError):
+                GAMES['aperturetag'].maps(self.portal)
+            maps = self.install(root / 'aperturetag')
+            self.assertEqual(GAMES['aperturetag'].maps(self.portal), maps)

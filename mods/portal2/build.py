@@ -16,6 +16,7 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE.parent))
 from source1.preview.hud import build_hud
 from source1.room import block, room
+from portal2.games import GAMES
 
 WORK = ROOT / '.build-tools/portal2'
 STEAM = Path.home() / '.local/share/Steam'
@@ -39,18 +40,32 @@ def win(path):
     return str(path) if os.name == 'nt' else 'Z:' + str(path).replace('/', '\\')
 
 
-def compile_room():
-    name = WORK / 'room'
-    vmf = room() + block('entity', dict(classname='info_player_start', origin='0 0 -1136'))
+def compile_room(game='portal2'):
+    target = GAMES[game]
+    name = WORK.parent / game / 'room'
+    name.parent.mkdir(parents=True, exist_ok=True)
+    # Source sorts translucent sprites separately per BSP leaf. Keep the
+    # distant TWTM layers in one block throughout a full camera rotation.
+    if target.block_size:
+        edge = target.block_size - 256
+        walls = room((256, 256, -edge), (edge, edge, edge))
+        flags = ['-blocksize', str(target.block_size)]
+    else:
+        walls, flags = room(), []
+    # Portal 2's original template is also consumed by the TF2 builder.
+    start = '0 0 -1136' if game == 'portal2' else target.spawn
+    vmf = walls + block('entity', dict(classname='info_player_start', origin=start))
     source = name.with_suffix('.vmf')
     if source.is_file() and source.read_text() == vmf and name.with_suffix('.bsp').is_file():
-        return
-    scratch = GAME / 'sdk_content/roselt_calculator'
+        return name.with_suffix('.bsp')
+    scratch = GAME / 'sdk_content/roselt_calculator' / game
     scratch.mkdir(exist_ok=True, parents=True)
     (scratch / 'room.vmf').write_text(vmf)
-    run([GAME / 'bin/vbsp.exe', '-game', win(GAME / 'portal2'), win(scratch / 'room.vmf')], 'compile.log')
-    shutil.copyfile(scratch / 'room.bsp', WORK / 'room.bsp')
+    WORK.mkdir(parents=True, exist_ok=True)
+    run([GAME / 'bin/vbsp.exe', *flags, '-game', win(GAME / 'portal2'), win(scratch / 'room.vmf')], 'compile.log')
+    shutil.copyfile(scratch / 'room.bsp', name.with_suffix('.bsp'))
     source.write_text(vmf)
+    return name.with_suffix('.bsp')
 
 
 def write_bsp(entities, assets, name, output_dir=None, *, template=None, l4d2=False):
@@ -78,13 +93,13 @@ def entity(kind, name, pos='0 0 0', extra='', **kwargs):
     return block('', dict(classname=kind, targetname=name, origin=pos, **kwargs), extra)
 
 
-def build(smoke=False, chamber=None, *, output_dir=None):
-    compile_room()
+def build(smoke=False, chamber=None, *, output_dir=None, game='portal2'):
+    template = compile_room(game)
     name = 'roselt_test' if smoke else 'roselt_preview'
     if chamber:
         name = chamber['name']
     entities = block('', dict(classname='worldspawn', skyname='sky_black_nofog'))
-    entities += entity('info_player_start', 'spawn', '512 512 -1140' if chamber else '-160 0 -1140')
+    entities += entity('info_player_start', 'spawn', GAMES[game].spawn if chamber else '-160 0 -1140')
     entities += entity('info_target', 'rc_eyes')
     entities += entity('info_target', 'rc_ref')
     entities += entity('logic_measure_movement', 'rc_measure', MeasureTarget='!player',
@@ -138,9 +153,9 @@ def build(smoke=False, chamber=None, *, output_dir=None):
                 raise ValueError('Invalid gesture')
         script = (HERE / 'smoke.nut').read_text() + '\ngestures <- ' + json.dumps(gestures, indent=1)
         assets['scripts/vscripts/roselt/smoke.nut'] = script.encode()
-    path = write_bsp(entities, assets, name, output_dir)
+    path = write_bsp(entities, assets, name, output_dir, template=template.read_bytes())
     if output_dir is None:
-        shutil.copy2(path, GAME / 'portal2/maps')
+        shutil.copy2(path, GAMES[game].maps(GAME) / path.name)
     return path
 
 

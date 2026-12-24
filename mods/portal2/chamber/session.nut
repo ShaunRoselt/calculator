@@ -45,11 +45,21 @@ function drawGameCommands(){
     label(544,772,"Click Mouse speed to reset. If the pointer skips, enable Raw Mouse Input in Esc → Options → Keyboard/Mouse.",14,832,"left",dim,0.055)
     button("input_rate",1048,784,160,42,"60 Hz input   "+(fastInput?"On":"Off"),fastInput)
     button("rotation",1216,784,160,42,"Motion blur   "+(blur?"On":"Off"),blur)
-    label(544,838,"60 Hz helps with quick clicks. It affects other chambers until you turn it off or restart Portal 2.",14,832,"left",dim,0.055)
+    local restart=timeMachine?"the game":"Portal 2"
+    label(544,838,"60 Hz helps with quick clicks. It affects other chambers until you turn it off or restart "+restart+".",14,832,"left",dim,0.055)
 }
 function begin(){
     local vm=Entities.FindByClassname(null,"viewmodel")
     if(vm==null){later(0.1,"start()");return false}
+    if(timeMachine){
+        // Keep the eye at the centre of the enlarged chamber even when
+        // looking down. The floor is outside the visible sprite layers.
+        local player=GetPlayer()
+        player.__KeyValueFromString("movetype","0")
+        player.__KeyValueFromFloat("gravity",0.000001)
+        player.SetOrigin(Vector(8192,8192,-64))
+        player.SetVelocity(Vector(0,0,0))
+    }
     EntFireByHandle(find("rc_surface"),"SetParent","!activator",0,vm,self)
     analysisInGame=true
     setRotation(false)

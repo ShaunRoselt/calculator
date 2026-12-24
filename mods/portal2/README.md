@@ -116,6 +116,8 @@ Use [write_chamber](steam_cloud.py) with the publisher’s Remote Storage adapte
 
 ## Building and testing
 
+The standalone builder and launcher also support [Thinking with Time Machine](../twtm/README.md) with `--game twtm`. The default target is Portal 2. The two Workshop maps have different geometry and are built separately.
+
 The tested authoring environment uses Linux, the Windows version of Portal 2, Valve's VBSP, Steam, Proton Experimental, Python 3 with Pillow, fontconfig with DejaVu Sans, Node.js, npm, and `rsvg-convert`. Install the repository dependencies with `npm ci`. The build uses the shared esbuild dependency in `.build-tools/panorama`. Set `PORTAL2_DIR` or `CALCULATOR_PROTON` to select a different installation.
 
 - Run `python3 mods/portal2/workshop.py` to rebuild the chamber. It installs the map in Portal 2 and writes a verified copy in `.build-tools/portal2/workshop/`. This step does not upload anything.

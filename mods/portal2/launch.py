@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 
-from build import GAME, PROTON, PREFIX, STEAM, HERE, ROOT, WORK, build, build_hud
+from build import GAME, GAMES, PROTON, PREFIX, STEAM, HERE, ROOT, WORK, build, build_hud
 
 NATIVE = os.name == 'nt'
 ELECTRON = ROOT / 'node_modules/electron/dist' / ('electron.exe' if NATIVE else 'electron')
@@ -46,19 +46,22 @@ def runtime():
             LOG.unlink(missing_ok=True)
 
 
-def play_chamber(rebuild=False):
+def play_chamber(rebuild=False, game='portal2'):
     """Run the installed standalone map. No log bridge, renderer or generated files at runtime."""
-    if rebuild or not (CONTENT / 'maps/roselt_calculator.bsp').is_file():
+    target = GAMES[game]
+    root = target.root(GAME)
+    if rebuild or not (target.maps(GAME) / 'roselt_calculator.bsp').is_file():
         from workshop import pack
-        pack()
-    args = [GAME/'portal2.exe', '-novid', '+map', 'roselt_calculator']
-    env = os.environ.copy()
+        pack(game=game)
+    args = [root/'portal2.exe', '-game', target.content, '-novid', '+map', 'roselt_calculator']
+    env = dict(os.environ, SteamAppId=target.app_id, SteamGameId=target.app_id)
     if not NATIVE:
+        prefix = WORK.parent / game / 'prefix'
+        prefix.mkdir(parents=True, exist_ok=True)
         env.update(STEAM_COMPAT_CLIENT_INSTALL_PATH=str(STEAM),
-                   STEAM_COMPAT_DATA_PATH=str(PREFIX), WINEDEBUG='-all',
-                   SteamAppId='620', SteamGameId='620')
+                   STEAM_COMPAT_DATA_PATH=str(prefix), WINEDEBUG='-all')
         args = [PROTON, 'run', *args]
-    subprocess.run(args, cwd=GAME, env=env, check=True)
+    subprocess.run(args, cwd=root, env=env, check=True)
 
 
 def play_preview(smoke):
@@ -116,13 +119,16 @@ def verify_test():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
+    parser.add_argument('--game', choices=GAMES, default='portal2')
     parser.add_argument('--smoke', action='store_true', help='Test the preview controller')
     parser.add_argument('--preview', action='store_true', help='Use the local Electron renderer')
     parser.add_argument('--rebuild', action='store_true')
     args = parser.parse_args()
     if not args.preview and not args.smoke:
-        play_chamber(args.rebuild)
+        play_chamber(args.rebuild, args.game)
         sys.exit(0)
+    if args.game != 'portal2':
+        parser.error('The Electron preview and smoke test require Portal 2')
     if not ELECTRON.exists():
         raise FileNotFoundError('Install the calculator dependencies with npm ci first.')
     if args.rebuild or args.smoke or not (WORK/'hud/index.html').exists():

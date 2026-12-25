@@ -34,8 +34,8 @@ function button(session, value) {
   return ids.get(value);
 }
 
-// Bind only on the calculator page. Escape still belongs to the game menu.
-export function keyboard(page, { session, press, send }) {
+// Bind only on the interactive HUD. The controller handles Esc and the console.
+export function keyboard(surface, { session, press, send }) {
   const bindings = {
     enter: 'enter', pad_enter: 'enter', equal: 'enter', backspace: 'backspace', delete: 'clear',
     minus: '-', period: '.', comma: '.', pad_decimal: '.', pad_plus: '+', pad_minus: '-',
@@ -44,7 +44,7 @@ export function keyboard(page, { session, press, send }) {
   for (const char of '0123456789abcdefghijklmnopqrstuvwxyz') bindings[char] = char;
   for (const digit of '0123456789') bindings['pad_' + digit] = digit;
   function bind(key, value) {
-    $.RegisterKeyBind(page, key, () => {
+    $.RegisterKeyBind(surface, key, () => {
       const id = button(session, value);
       if (id) press(id);
     });
@@ -54,7 +54,7 @@ export function keyboard(page, { session, press, send }) {
     bind('mod_shift+key_' + key, value);
   }
   for (const [key, action] of Object.entries({ z: 'undo', y: 'redo', c: 'copy', v: 'paste' })) {
-    $.RegisterKeyBind(page, 'mod_ctrl+key_' + key, () => {
+    $.RegisterKeyBind(surface, 'mod_ctrl+key_' + key, () => {
       if (!session.navigation && !session.editor && !session.picker && !session.document) send('!' + action);
     });
   }

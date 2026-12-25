@@ -1,61 +1,27 @@
-// The chamber opens the calculator on entry and resumes its own saved page
-// when the game closes the pause menu or developer console.
+// The world panel supplies a passive view behind P2:CE's own UI. Start the
+// interactive view in the independent global Panorama window during gameplay.
 (() => {
-  const IN_GAME = 2;
-  const PAUSED = 4;
-  const inChamber = () => GameInterfaceAPI.GetCurrentMap() === 'roselt_calculator';
-  let entering = true;
-  let sessionActive = false;
-  let pending;
-
-  function cancelOpen() {
-    entering = false;
-    pending = undefined;
+  const world = $.GetContextPanel();
+  let started = false;
+  function start() {
+    if (started || GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator' ||
+        GameInterfaceAPI.GetGameUIState() !== 2) return;
+    started = true;
+    const host = UiToolkitAPI.ShowGlobalCustomLayoutPopup('RoseltInput',
+      'file://{resources}/layout/custom_game/roselt_input.xml');
+    // PopupCustomLayout > PopupManager > GlobalPopups > Popups. The last
+    // panel fills the window and survives closing the input popup.
+    const window = host.GetParent().GetParent().GetParent();
+    const surface = $.CreatePanel('Panel', window, 'RoseltCalculator');
+    const cache = UiToolkitAPI.GetGlobalObject();
+    // LoadLayout runs the controller synchronously in the new panel's context.
+    cache.roseltHudStart = { world, host };
+    try {
+      surface.LoadLayout('file://{resources}/layout/custom_game/calculator.xml', false, false);
+    } finally {
+      delete cache.roseltHudStart;
+    }
   }
-
-  function open() {
-    if (pending || !inChamber() || GameInterfaceAPI.GetGameUIState() !== IN_GAME) return;
-    const request = {};
-    pending = request;
-    GameInterfaceAPI.ConsoleCommand('gameui_activate');
-    // An unanswered request must not take over a later manual pause.
-    $.Schedule(1, () => {
-      if (pending === request) cancelOpen();
-    });
-  }
-
-  $.RegisterForUnhandledEvent('ShowPauseMenu', () => {
-    entering = false;
-    const request = pending;
-    if (!request) return;
-    // Wait until P2:CE has created the pause menu and its focus target.
-    $.Schedule(0, () => {
-      if (pending !== request) return;
-      cancelOpen();
-      if (inChamber() && GameInterfaceAPI.GetGameUIState() === PAUSED) {
-        sessionActive = true;
-        $.DispatchEvent('MainMenuOpenNestedPage', 'RoseltCalculator', 'roselt_calculator', undefined);
-      }
-    });
-  });
-  $.RegisterForUnhandledEvent('MainMenuOpenNestedPage', cancelOpen);
-  $.RegisterForUnhandledEvent('HidePauseMenu', () => {
-    cancelOpen();
-    // Another console close can interrupt ShowPauseMenu before its callback
-    // runs. Replace the request but keep the session until its page takes over.
-    if (!sessionActive) return;
-    sessionActive = !!UiToolkitAPI.GetGlobalObject().roseltCalculatorPause;
-    if (sessionActive) open();
-  });
-  function reset() {
-    sessionActive = false;
-    cancelOpen();
-    delete UiToolkitAPI.GetGlobalObject().roseltCalculatorPause;
-  }
-  $.RegisterForUnhandledEvent('MapUnloaded', reset);
-  $.RegisterForUnhandledEvent('ShowMainMenu', reset);
-  delete UiToolkitAPI.GetGlobalObject().roseltCalculatorPause;
-  $.Schedule(0.15, () => {
-    if (entering) open();
-  });
+  $.RegisterForUnhandledEvent('HidePauseMenu', () => $.Schedule(0, start));
+  $.Schedule(0.15, start);
 })();

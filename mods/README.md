@@ -17,7 +17,7 @@ The **Check** job runs the web tests and the generated controller comparisons on
 | --- | --- |
 | [panorama](panorama/) | Layout, styles and JavaScript used in CS2, Dota 2 and Portal 2: Community Edition. The Source 1 build also reads these files to measure controls and compare results. |
 | [source1](source1/README.md) | Shared Squirrel calculator, screens, controls and build tools for Source 1 games. Start with [draw() in display.nut](source1/ui/display.nut). |
-| [p2ce](p2ce/README.md) | Portal 2: Community Edition map, Strata Panorama menu and local installation. |
+| [p2ce](p2ce/README.md) | Portal 2: Community Edition map, Strata Panorama HUD and local installation. |
 | [portal2](portal2/README.md) | Shared Portal 2 engine input, camera, sprite drawing and Workshop chamber packaging. |
 | [aperturetag](aperturetag/README.md) | Aperture Tag Workshop chamber and local build instructions. |
 | [twtm](twtm/README.md) | Thinking with Time Machine installation, Workshop instructions and camera checks. |

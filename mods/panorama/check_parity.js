@@ -17,30 +17,48 @@ for (const mode of Object.keys(MODE_META)) {
   assert.ok(layout.some(([id]) => id === 'mode_' + mode), 'Missing web mode in game layout: ' + mode);
 }
 
-function game(filename, local, intl, storage = {}, deferStart = false) {
-  const p2ce = filename === process.argv[5];
-  const fields = {};
-  const events = {};
-  const scheduled = [];
-  const panels = new Map(layout.map(([id, paneltype]) => [id, {
-    id, paneltype,
+function panelTree(fields, events) {
+  return new Map(layout.map(([id, paneltype]) => [id, {
+    id, paneltype, style: {},
     Children: () => [], SetDisableFocusOnMouseDown() {},
     SetHasClass(name, on) { fields[id + ':' + name] = !!on; },
     set text(value) { fields[id + ':text'] = String(value); },
     get text() { return fields[id + ':text'] ?? ''; },
-    SetPanelEvent(name, handler) { events[id + ':' + name] = handler; },
+    SetPanelEvent(name, handler) {
+      assert.ok(events, 'The world screen must never accept input');
+      events[id + ':' + name] = handler;
+    },
   }]));
-  const controls = ['PageHeadline', 'PageTagline', 'PageActions'].map(id => ({ id, visible: true }));
-  const wrap = { id: 'PageWrap', style: { padding: null }, Children: () => controls };
-  const insert = { id: 'PageInsert', GetParent: () => wrap };
+}
+
+function game(filename, local, intl, storage = {}) {
+  const p2ce = filename === process.argv[5];
+  const fields = {};
+  const events = {};
+  const panels = panelTree(fields, events);
   const root = {
     id: p2ce ? 'RoseltCalculator' : undefined,
-    style: {}, SetAcceptsFocus() {}, SetFocus() {}, DeleteAsync() {},
-    HasClass: name => p2ce && name === 'mainmenu__page__anim',
-    Children: () => [...panels.values()], GetParent: () => p2ce ? insert : null, FindChildTraverse: () => null,
+    SetAcceptsFocus() {}, SetFocus() {}, DeleteAsync() { this.removed = true; },
+    HasClass: () => false, Children: () => [...panels.values()],
+    GetParent: () => null, FindChildTraverse: id => panels.get(id),
   };
-  if (p2ce) panels.get('root').style = {};
-  let background;
+  const mirrored = {};
+  const background = p2ce && panelTree(mirrored);
+  const world = {
+    IsValid: () => true,
+    actuallayoutwidth: 4096, actuallayoutheight: 540,
+    Children: () => [...background.values()], FindChildTraverse: id => background.get(id),
+  };
+  const scheduled = new Map();
+  let timer = 0;
+  let input;
+  function popup() {
+    assert.ok(!input, 'Only one input popup may be active');
+    input = { IsValid: () => true };
+    return input;
+  }
+  const globals = p2ce ? { roseltHudStart: { world, host: popup() } } : {};
+  const state = { ui: 2, consoleEnabled: true, commands: [] };
   const player = { GetPlayerSlot: () => 0, GetPlayerName: () => 'test', GetPlayerPawn: () => null, IsBot: () => false };
   class CustomHudLayout {
     SetHasClassForPlayer(slot, id, name, on) { panels.get(id).SetHasClass(name, on); }
@@ -57,16 +75,27 @@ function game(filename, local, intl, storage = {}, deferStart = false) {
   }
   const context = {
     Instance, CustomHudLayout, Console: { Log() {}, SetConvar() {} }, CSMoveType: { NONE: 0 },
-    GameInterfaceAPI: { GetCurrentMap: () => 'roselt_calculator', GetGameUIState: () => 4 },
-    UiToolkitAPI: { GetGlobalObject: () => storage },
+    GameInterfaceAPI: {
+      GetCurrentMap: () => 'roselt_calculator', GetGameUIState: () => state.ui,
+      GetWindowDimensions: () => ({ aspectRatio: 16 / 9 }),
+      GetSettingBool: name => name === 'con_enable' && state.consoleEnabled,
+      ConsoleCommand(command) {
+        assert.equal(input, undefined, 'Release input before opening the game UI');
+        state.commands.push(command);
+        state.ui = 4;
+        events.ShowPauseMenu();
+      },
+    },
+    UiToolkitAPI: { GetGlobalObject: () => globals, ShowGlobalCustomLayoutPopup: popup },
     GameUI: { CustomUIConfig: () => storage },
     GameEvents: { Subscribe(name, handler) { events[name] = handler; } },
     $: {
       GetContextPanel: () => root, Msg() {},
       Schedule(delay, fn) {
-        if (deferStart) scheduled.push(fn);
-        else fn();
+        scheduled.set(++timer, { delay, fn });
+        return timer;
       },
+      CancelScheduled(id) { scheduled.delete(id); },
       persistentStorage: {
         getItem: () => storage.calculator,
         setItem(key, record) { storage.calculator = JSON.parse(JSON.stringify(record)); },
@@ -74,8 +103,9 @@ function game(filename, local, intl, storage = {}, deferStart = false) {
       RegisterKeyBind(panel, key, fn) { events[key] = fn; },
       DefineEvent() {},
       DispatchEvent(name, panel) {
-        assert.equal(name, 'MainMenuAddBgPanel');
-        background = panel;
+        assert.equal(name, 'Cancelled');
+        assert.equal(panel, input);
+        input = undefined;
       },
       RegisterForUnhandledEvent(name, fn) { events[name] = fn; },
     },
@@ -86,25 +116,26 @@ function game(filename, local, intl, storage = {}, deferStart = false) {
     .replace(/^import .*?from "cs_script\/point_script";$/m, '')
     .replaceAll('import.meta', '({})');
   runInNewContext(script, context, { filename });
-  function closePage(uiState) {
-    assert.equal(root.style.zIndex, undefined, 'P2:CE owns the page stacking order');
-    if (!deferStart) {
-      assert.equal(wrap.style.padding, '0px');
-      assert.ok(controls.every(panel => !panel.visible));
+  function frame() {
+    // Only run work already scheduled for this frame. The background may
+    // request a new size check while the game UI is open.
+    const tasks = [...scheduled].sort((a, b) => a[1].delay - b[1].delay);
+    for (const [id, task] of tasks) {
+      if (scheduled.delete(id)) task.fn();
     }
-    context.GameInterfaceAPI.GetGameUIState = () => uiState;
-    events.MainMenuPagePreClose(root.id);
-    for (const callback of scheduled) callback();
-    if (deferStart) assert.equal(events.RoseltCalculatorCommand, undefined);
-    assert.equal(wrap.style.padding, null);
-    assert.ok(controls.every(panel => panel.visible));
-    if (uiState !== 4) {
-      assert.equal(background, undefined);
-      return;
-    }
-    assert.equal(background, panels.get('root'));
-    assert.equal(background.hittest, false);
-    assert.equal(background.hittestchildren, false);
+  }
+  frame();
+  if (p2ce) {
+    assert.equal(world.hittest, false);
+    assert.equal(world.hittestchildren, false);
+    assert.equal(root.visible, true);
+  }
+  function resume() {
+    state.ui = 2;
+    events.HidePauseMenu();
+    frame();
+    assert.ok(root.visible && input);
+    assert.equal(scheduled.size, 0);
   }
   if (!local) events.Activate();
   function press(id) {
@@ -121,7 +152,10 @@ function game(filename, local, intl, storage = {}, deferStart = false) {
     const record = local ? storage.calculator : JSON.parse(JSON.parse(storage.saved)['player:test']);
     return JSON.parse(new Map(record.storage).get(achievementStorageKey));
   }
-  return { fields, press, awards, storage, closePage, key: name => events[name]() };
+  return {
+    fields, press, awards, storage, key: name => events[name](),
+    hud: { state, root, mirrored, events, frame, resume },
+  };
 }
 
 // Some games have working Intl APIs but silently return English for missing locales.
@@ -161,32 +195,43 @@ const cs2 = game(process.argv[2], false);
 const dota = game(process.argv[3], true);
 const p2ce = game(process.argv[5], true);
 {
-  const calculator = game(process.argv[5], true);
-  ['key_4', 'key_2'].forEach(calculator.key);
-  calculator.closePage(4); // Esc to pause menu
-  const resumed = game(process.argv[5], true, null, calculator.storage);
-  assert.equal(resumed.fields['standard_display:text'], '42');
-  resumed.key('key_5');
-  assert.equal(resumed.fields['standard_display:text'], '425');
+  const { fields, key, hud } = game(process.argv[5], true);
+  ['key_4', 'key_2', 'key_escape'].forEach(key);
+  assert.deepEqual(hud.state.commands, ['gameui_activate']);
+  assert.equal(hud.root.visible, false);
+  assert.equal(hud.mirrored['standard_display:text'], '42');
+  hud.frame();
+  assert.equal(hud.root.visible, false, 'Keep the pause menu in control');
+  hud.resume();
+  key('key_5');
+  assert.equal(fields['standard_display:text'], '425');
 }
 {
-  const calculator = game(process.argv[5], true);
-  ['key_6', 'key_pad_multiply', 'key_7'].forEach(calculator.key);
-  calculator.closePage(2); // Developer console closed directly to gameplay
-  // Interrupt two successive reopens before their first frame, then resume.
-  const interrupted = game(process.argv[5], true, null, calculator.storage, true);
-  interrupted.closePage(2);
-  const paused = game(process.argv[5], true, null, calculator.storage, true);
-  paused.closePage(4);
-  assert.equal(paused.fields['standard_display:text'], '7');
-  const resumed = game(process.argv[5], true, null, calculator.storage);
-  assert.equal(resumed.fields['standard_display:text'], '7');
-  resumed.key('key_enter');
-  assert.equal(resumed.fields['standard_display:text'], '42');
-  resumed.key('mod_ctrl+key_z');
-  assert.equal(resumed.fields['standard_display:text'], '7');
-  resumed.closePage(3); // Disconnect to main menu
-  assert.equal(resumed.storage.roseltCalculatorPause, undefined);
+  const { fields, key, hud } = game(process.argv[5], true);
+  ['key_6', 'key_pad_multiply', 'key_7'].forEach(key);
+  hud.state.consoleEnabled = false;
+  key('key_backquote');
+  assert.deepEqual(hud.state.commands, []);
+  assert.equal(hud.root.visible, true);
+  hud.state.consoleEnabled = true;
+  for (let i = 0; i < 100; i++) {
+    key('key_backquote');
+    assert.equal(hud.root.visible, false);
+    hud.resume();
+  }
+  assert.deepEqual(hud.state.commands, Array(100).fill('toggleconsole'));
+  key('key_enter');
+  assert.equal(fields['standard_display:text'], '42');
+  key('mod_ctrl+key_z');
+  assert.equal(fields['standard_display:text'], '7');
+  assert.deepEqual(hud.mirrored, fields);
+  key('key_escape');
+  hud.events.MapUnloaded();
+  hud.state.ui = 2;
+  hud.events.HidePauseMenu();
+  hud.frame();
+  assert.equal(hud.root.removed, true);
+  assert.equal(hud.root.visible, false, 'A delayed resume cannot outlive the map');
 }
 {
   const { fields, key, press } = game(process.argv[5], true);
@@ -297,7 +342,8 @@ if (process.env.ROSELT_CHAMBER_REFERENCE && process.env.ROSELT_CHAMBER_PRECISION
   const { exercisePrecision } = await import('../source1/tests/keypad-cases.mjs');
   exercisePrecision(test, mode);
   writeFileSync(process.env.ROSELT_CHAMBER_REFERENCE, JSON.stringify(reference));
-  console.log(actions.length, 'precision actions matched across all three game controllers.');
+  assert.deepEqual(p2ce.hud.mirrored, p2ce.fields, 'The paused HUD mirrors every control');
+console.log(actions.length, 'precision actions matched across all three game controllers.');
   process.exit(0);
 }
 
@@ -601,4 +647,5 @@ for (const [filename, local] of [[process.argv[2], false], [process.argv[3], tru
 }
 if (process.env.ROSELT_CHAMBER_REFERENCE) writeFileSync(process.env.ROSELT_CHAMBER_REFERENCE, JSON.stringify(reference));
 if (process.env.ROSELT_TEST_ACTIONS) writeFileSync(process.env.ROSELT_TEST_ACTIONS, JSON.stringify(actions));
+assert.deepEqual(p2ce.hud.mirrored, p2ce.fields, 'The paused HUD mirrors every control');
 console.log(actions.length, 'actions matched in CS2, Dota 2, P2:CE and the Source 1 JS preview across', Object.keys(cs2.fields).length, 'shared HUD fields.');

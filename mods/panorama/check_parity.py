@@ -33,9 +33,10 @@ def check():
         panels = [(node.get("id"), node.tag) for node in layout.iter() if node.get("id")]
         if len(dict(panels)) != len(panels):
             raise ValueError("Duplicate Panorama panel IDs")
-        strata = ET.parse(folder / "p2ce/panorama/layout/pages/roselt_calculator.xml")
-        if panels != [(node.get("id"), node.tag) for node in strata.iter() if node.get("id")]:
-            raise ValueError("P2:CE panels differ from the Source 2 HUD")
+        for filename in ("calculator.xml", "roselt_boot.xml"):
+            strata = ET.parse(folder / "p2ce" / path.with_name(filename))
+            if panels != [(node.get("id"), node.tag) for node in strata.iter() if node.get("id")]:
+                raise ValueError(f"P2:CE controls in {filename} differ from the Source 2 HUD")
         print(f"Matching CS2, Dota 2 and P2:CE controls ({len(panels)} named panels).", flush=True)
         subprocess.run(
             ["node", SOURCE / "check_parity.js", folder / "cs2.mjs",

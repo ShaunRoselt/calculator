@@ -1,21 +1,29 @@
 import { click, command, createSession, show } from './controller.js';
 
 // Dota and Strata both run the controller on a local Panorama panel tree.
-export function connectPanels(surface, record, persist, { decorate, resume } = {}) {
+export function connectPanels(surface, record, persist, { decorate, background } = {}) {
   const panels = new Map();
-  function register(panel) {
+  const mirror = background && new Map();
+  function register(panel, target) {
     const id = panel.id;
-    if (id) panels.set(id, panel);
-    if (panel.paneltype === 'Button') panel.SetPanelEvent('onactivate', () => press(id));
-    for (const child of panel.Children()) register(child);
+    if (id) target.set(id, panel);
+    if (target === panels && panel.paneltype === 'Button') panel.SetPanelEvent('onactivate', () => press(id));
+    for (const child of panel.Children()) register(child, target);
   }
-  register(surface);
+  register(surface, panels);
+  if (background) register(background, mirror);
+  function setClass(panel, name, flag) {
+    panel.SetHasClass(name, !!flag);
+    decorate?.(panel, name, !!flag);
+  }
   const session = createSession({
-    text(id, value) { panels.get(id).text = String(value); },
+    text(id, value) {
+      panels.get(id).text = String(value);
+      if (mirror) mirror.get(id).text = String(value);
+    },
     cls(id, name, flag) {
-      const panel = panels.get(id);
-      panel.SetHasClass(name, !!flag);
-      decorate?.(panel, name, !!flag);
+      setClass(panels.get(id), name, flag);
+      if (mirror) setClass(mirror.get(id), name, flag);
     },
     capture(open) { surface.hittest = open; },
   }, record);
@@ -28,7 +36,6 @@ export function connectPanels(surface, record, persist, { decorate, resume } = {
     command(session, text);
     save();
   }
-  if (resume) Object.assign(session, resume);
   show(session);
   save();
   return { session, panels, press, send };

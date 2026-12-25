@@ -1,11 +1,13 @@
 """Build a standalone Portal 2: Community Edition map using the installed Strata SDK."""
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+from xml.etree import ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -32,9 +34,12 @@ def sdk_tool(name):
 def sources(content, smoke=False):
     generate(ADDON, content, adapt=adapt, script="file://{scripts}/roselt/calculator.js")
     ui = content / "panorama"
-    (ui / "layout/pages").mkdir(parents=True, exist_ok=True)
-    (ui / "layout/custom_game/calculator.xml").replace(ui / f"layout/pages/{NAME}.xml")
-    shutil.copyfile(HERE / "boot.xml", ui / "layout/custom_game/roselt_boot.xml")
+    layouts = ui / "layout/custom_game"
+    # The world screen and the interactive window use the same layout.
+    background = ET.parse(layouts / "calculator.xml")
+    background.find("./scripts/include").set("src", "file://{scripts}/roselt/boot.js")
+    background.write(layouts / "roselt_boot.xml", encoding="unicode", short_empty_elements=False)
+    shutil.copyfile(HERE / "input.xml", layouts / "roselt_input.xml")
     script = ui / "scripts/roselt/calculator.js"
     bundle("p2ce", script)
     if smoke:
@@ -46,9 +51,22 @@ def sources(content, smoke=False):
 
 def build_map(content):
     vmf = room() + block("entity", dict(id=2, classname="info_player_start", origin="0 0 -1136"))
-    vmf += block("entity", dict(id=3, classname="panorama_screen", origin="-300 16 -1060",
-                                width=32, height=32, panel_scale=1, start_active=1,
+    # A 90-degree 4:3 reference FOV sees 1.5 times the distance vertically.
+    # Center the screen on the camera axis and leave room for ultrawide layouts.
+    screen = json.loads((HERE / "screen.json").read_text(encoding="utf-8"))
+    width, height = screen["width"], screen["height"]
+    offset = height / 3
+    placement = dict(origin=f"{offset:g} {width / 2:g} {-height / 2:g}", angles="0 180 0",
+                     width=width, height=height, panel_scale=2)
+    vmf += block("entity", dict(id=3, classname="panorama_screen", **placement, start_active=1,
                                 layout="file://{resources}/layout/custom_game/roselt_boot.xml"))
+    # Lock the camera, freeze movement and keep the FOV for the whole map.
+    vmf += block("entity", dict(id=4, classname="point_viewcontrol", origin=f"{-offset:g} 0 0",
+                                targetname="roselt_camera", angles="0 0 0", target="roselt_target",
+                                spawnflags=4 | 8 | 16 | 128, fov=90, fov_rate=0, wait=-1))
+    vmf += block("entity", dict(id=5, classname="info_target", origin="700 0 0", targetname="roselt_target"))
+    vmf += block("entity", dict(id=6, classname="logic_auto", origin="0 0 64", spawnflags=1),
+                 block("connections", dict(OnMapSpawn="roselt_camera,Enable,,0.05,-1")))
     compiler = sdk_tool("vbsp")
     source = WORK / f"{NAME}.vmf"
     target = source.with_suffix(".bsp")

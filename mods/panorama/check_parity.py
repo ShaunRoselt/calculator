@@ -35,6 +35,8 @@ def check():
             raise ValueError("Duplicate Panorama panel IDs")
         for filename in ("calculator.xml", "roselt_boot.xml"):
             strata = ET.parse(folder / "p2ce" / path.with_name(filename))
+            if any("{s:text}" in node.get("text", "").lower() for node in strata.iter()):
+                raise ValueError(f"P2:CE {filename} conflicts with the native Settings dialog variable Text")
             if panels != [(node.get("id"), node.tag) for node in strata.iter() if node.get("id")]:
                 raise ValueError(f"P2:CE controls in {filename} differ from the Source 2 HUD")
         print(f"Matching CS2, Dota 2 and P2:CE controls ({len(panels)} named panels).", flush=True)

@@ -13,6 +13,10 @@ def stack(parent, children):
 
 
 def adapt(ui, css):
+    # Strata shares dialog variable names across layouts. Loading CS2's {s:text}
+    # first breaks Settings' {s:Text} tabs. Our controller sets Label.text directly.
+    for label in ui.findall(".//Label[@text='{s:text}']"):
+        label.set("text", "")
     root = ui.find(".//*[@id='root']")
     stack(root, root[:2])
     date = ui.find(".//*[@id='view_date']")

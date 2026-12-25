@@ -40,6 +40,7 @@ For UI development, `panorama_reload` checks loaded resources for changes. `pano
 ## Checks
 
 - Run `node --test test/p2ceHud.test.js` to check HUD startup, background sizing and cleanup.
+- Start P2:CE and load the calculator before opening the game's Settings for the first time. Press **Esc → Settings → Video** and check that **Video**, **Rendering** and **Miscellaneous** appear. Opening Settings first can hide a conflict between the calculator's Source 2 placeholder `{s:text}` and P2:CE's `{s:Text}`.
 - Run `python3 mods/panorama/check_parity.py` to compare both panel layouts with the Source 2 controls and exercise the generated controller, keyboard, pause and console handling. Set `ROSELT_CHAMBER_REFERENCE` to a temporary JSON path for the extended replay.
 - For an in-game test, run `python3 mods/p2ce/build.py --smoke --install`, launch the game at 1920×1080 with `-condebug`, and play the map. Look for `Roselt smoke PASS 56` and five passing `Roselt layout` lines in `p2ce/console.log`. This build uses a temporary profile. Quit and run `python3 mods/p2ce/build.py --install` to restore the normal build.
 - Enter a number and press **Esc**. Check that clicking behind the menu leaves the number unchanged and **Settings** opens normally. Change the aspect ratio in Video settings and check keypad and history alignment. Try both **Esc** and **Resume Game** to return to the calculation.

@@ -17,10 +17,11 @@ for (const mode of Object.keys(MODE_META)) {
   assert.ok(layout.some(([id]) => id === 'mode_' + mode), 'Missing web mode in game layout: ' + mode);
 }
 
-function game(filename, local, intl, storage = {}) {
+function game(filename, local, intl, storage = {}, deferStart = false) {
   const p2ce = filename === process.argv[5];
   const fields = {};
   const events = {};
+  const scheduled = [];
   const panels = new Map(layout.map(([id, paneltype]) => [id, {
     id, paneltype,
     Children: () => [], SetDisableFocusOnMouseDown() {},
@@ -33,6 +34,7 @@ function game(filename, local, intl, storage = {}) {
   const wrap = { id: 'PageWrap', style: { padding: null }, Children: () => controls };
   const insert = { id: 'PageInsert', GetParent: () => wrap };
   const root = {
+    id: p2ce ? 'RoseltCalculator' : undefined,
     style: {}, SetAcceptsFocus() {}, SetFocus() {}, DeleteAsync() {},
     HasClass: name => p2ce && name === 'mainmenu__page__anim',
     Children: () => [...panels.values()], GetParent: () => p2ce ? insert : null, FindChildTraverse: () => null,
@@ -60,7 +62,11 @@ function game(filename, local, intl, storage = {}) {
     GameUI: { CustomUIConfig: () => storage },
     GameEvents: { Subscribe(name, handler) { events[name] = handler; } },
     $: {
-      GetContextPanel: () => root, Schedule(delay, fn) { fn(); }, Msg() {},
+      GetContextPanel: () => root, Msg() {},
+      Schedule(delay, fn) {
+        if (deferStart) scheduled.push(fn);
+        else fn();
+      },
       persistentStorage: {
         getItem: () => storage.calculator,
         setItem(key, record) { storage.calculator = JSON.parse(JSON.stringify(record)); },
@@ -80,13 +86,22 @@ function game(filename, local, intl, storage = {}) {
     .replace(/^import .*?from "cs_script\/point_script";$/m, '')
     .replaceAll('import.meta', '({})');
   runInNewContext(script, context, { filename });
-  function pause() {
+  function closePage(uiState) {
     assert.equal(root.style.zIndex, undefined, 'P2:CE owns the page stacking order');
-    assert.equal(wrap.style.padding, '0px');
-    assert.ok(controls.every(panel => !panel.visible));
+    if (!deferStart) {
+      assert.equal(wrap.style.padding, '0px');
+      assert.ok(controls.every(panel => !panel.visible));
+    }
+    context.GameInterfaceAPI.GetGameUIState = () => uiState;
     events.MainMenuPagePreClose(root.id);
+    for (const callback of scheduled) callback();
+    if (deferStart) assert.equal(events.RoseltCalculatorCommand, undefined);
     assert.equal(wrap.style.padding, null);
     assert.ok(controls.every(panel => panel.visible));
+    if (uiState !== 4) {
+      assert.equal(background, undefined);
+      return;
+    }
     assert.equal(background, panels.get('root'));
     assert.equal(background.hittest, false);
     assert.equal(background.hittestchildren, false);
@@ -106,7 +121,7 @@ function game(filename, local, intl, storage = {}) {
     const record = local ? storage.calculator : JSON.parse(JSON.parse(storage.saved)['player:test']);
     return JSON.parse(new Map(record.storage).get(achievementStorageKey));
   }
-  return { fields, press, awards, storage, pause, key: name => events[name]() };
+  return { fields, press, awards, storage, closePage, key: name => events[name]() };
 }
 
 // Some games have working Intl APIs but silently return English for missing locales.
@@ -148,11 +163,30 @@ const p2ce = game(process.argv[5], true);
 {
   const calculator = game(process.argv[5], true);
   ['key_4', 'key_2'].forEach(calculator.key);
-  calculator.pause();
+  calculator.closePage(4); // Esc to pause menu
   const resumed = game(process.argv[5], true, null, calculator.storage);
   assert.equal(resumed.fields['standard_display:text'], '42');
   resumed.key('key_5');
   assert.equal(resumed.fields['standard_display:text'], '425');
+}
+{
+  const calculator = game(process.argv[5], true);
+  ['key_6', 'key_pad_multiply', 'key_7'].forEach(calculator.key);
+  calculator.closePage(2); // Developer console closed directly to gameplay
+  // Interrupt two successive reopens before their first frame, then resume.
+  const interrupted = game(process.argv[5], true, null, calculator.storage, true);
+  interrupted.closePage(2);
+  const paused = game(process.argv[5], true, null, calculator.storage, true);
+  paused.closePage(4);
+  assert.equal(paused.fields['standard_display:text'], '7');
+  const resumed = game(process.argv[5], true, null, calculator.storage);
+  assert.equal(resumed.fields['standard_display:text'], '7');
+  resumed.key('key_enter');
+  assert.equal(resumed.fields['standard_display:text'], '42');
+  resumed.key('mod_ctrl+key_z');
+  assert.equal(resumed.fields['standard_display:text'], '7');
+  resumed.closePage(3); // Disconnect to main menu
+  assert.equal(resumed.storage.roseltCalculatorPause, undefined);
 }
 {
   const { fields, key, press } = game(process.argv[5], true);

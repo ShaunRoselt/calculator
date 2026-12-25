@@ -27,13 +27,17 @@ Without `--install`, the build stops at `.build-tools/p2ce/roselt_calculator`. U
 
 ## Implementation and checks
 
-The map uses the [shared Source 1 room](../source1/room.py). An off-camera `panorama_screen` loads [boot.js](boot.js). P2:CE routes input to menu pages, so the calculator runs as a native pause menu page. The calculator uses the full page area while active. On **Esc**, it restores the game’s normal page layout and passes the calculator controls to P2:CE’s background layer with input disabled. The game owns that layer and removes it when the menu closes. Only returning from the calculator’s pause menu restores the interactive page. Leaving the map clears the temporary session.
+The map uses the [shared Source 1 room](../source1/room.py). An off-camera `panorama_screen` loads [boot.js](boot.js). P2:CE routes input to menu pages, so the calculator runs as a full-screen native pause menu page. On **Esc**, it restores the game’s normal page layout and passes the calculator controls to P2:CE’s background layer with input disabled. The game removes that layer when the menu closes.
+
+Closing the developer console switches P2:CE back to gameplay before it closes the calculator page. The page saves the current calculation in both the paused and gameplay states. If another console close interrupts a pending reopen, the chamber replaces the request and keeps the saved calculation. The page handles **Esc** even before its first frame so the pause menu can still show the calculation behind it. Leaving the map clears the temporary session.
 
 The [shared UI generator](../panorama/build_ui.py) builds the same controls used by CS2 and Dota 2. [layout.py](layout.py) translates unsupported CSS and isolates overlays from the page flow. The [controller](controller.js) connects P2:CE's menu lifecycle, storage and [key bindings](keyboard.js) to the [shared calculator](../panorama/controller.js).
 
-- Run `node --test test/p2ceMenu.test.js` to check automatic opening, manual pauses and cancellation on map changes.
+- Run `node --test test/p2ceMenu.test.js` to check automatic opening, console returns, manual pauses and cancellation on map changes.
 - Run `python3 mods/panorama/check_parity.py` to compare the generated game controllers and test keyboard handling. Set `ROSELT_CHAMBER_REFERENCE` to a temporary JSON path for the extended replay.
 - For an in-game test, run `python3 mods/p2ce/build.py --smoke --install`, launch the game at 1920×1080 with `-condebug`, and play the map. Look for `Roselt smoke PASS 56` and five passing `Roselt layout` lines in `p2ce/console.log`. This build exercises the buttons with a temporary profile.
 - Quit and run `python3 mods/p2ce/build.py --install` to restore the normal map. Enter a number and press **Esc**. Check that the game menu opens over the calculator, clicking behind the menu leaves the number unchanged, and **Settings** opens normally. Try both **Esc** and **Resume Game** to return to the full-screen calculation. Return to the main menu, open **Play** and verify that pausing and resuming a regular map never shows the calculator. Use the normal build for distribution.
+
+- With the developer console enabled, enter `6 × 7` without pressing equals. Open the console over the calculator and close it with the console key. Repeat with **Esc** and the console’s **X** button. Alternate the console key and **Esc** rapidly, then close any open console or pause menu. Press **Enter** and check for 42. Check that **Esc** still opens the game menu over the calculator.
 
 For Workshop verification, move any local calculator add-on outside the game, restart P2:CE after the download and use the Maps menu. With `-condebug`, check for the `auto_workshop` campaign, `Host_NewGame on map roselt_calculator` and `Roselt Calculator ready`. Calculate 6 × 7, open the pause menu and choose **Resume Game**. Check that 42 is still on screen and the keypad works immediately.

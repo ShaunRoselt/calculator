@@ -1,6 +1,7 @@
 import { connectPanels } from '../panorama/panels.js';
 import { keyboard } from './keyboard.js';
 
+const IN_GAME = 2;
 const PAUSED = 4;
 const storageKey = 'roselt_calculator.profile.v1';
 const complements = { Earned: 'Locked', DrawerOpen: 'DrawerClosed', GraphEditorSelected: 'PlotSelected' };
@@ -32,40 +33,57 @@ function fitViewport(page) {
   return restore;
 }
 
-function start() {
-  const page = $.GetContextPanel();
-  if (GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator' || !page.HasClass('mainmenu__page__anim')) return;
-  const cache = UiToolkitAPI.GetGlobalObject();
+const page = $.GetContextPanel();
+const cache = UiToolkitAPI.GetGlobalObject();
+let app;
+let restore;
+let closed = false;
+
+function connect() {
   const smoke = page.HasClass('RoseltSmoke');
   const profile = smoke ? undefined : $.persistentStorage.getItem(storageKey);
-  const app = connectPanels(page, profile,
+  return connectPanels(page, profile,
     record => { if (!smoke) $.persistentStorage.setItem(storageKey, record); }, {
       resume: cache.roseltCalculatorPause,
       decorate(panel, name, on) {
         if (complements[name]) panel.SetHasClass(complements[name], !on);
       },
     });
+}
+
+$.RegisterForUnhandledEvent('MainMenuPagePreClose', name => {
+  if (closed || name !== page.id) return;
+  closed = true;
+  restore?.();
+  page.DeleteAsync(0);
+  if (GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator') return;
+  // Esc closes the page while paused. Closing the console switches to
+  // gameplay first, then closes the page as it hides the entire menu.
+  const uiState = GameInterfaceAPI.GetGameUIState();
+  if (uiState !== PAUSED && uiState !== IN_GAME) return;
+  // Esc can arrive before the first scheduled frame. Draw the background
+  // from the saved session without focusing a page that is already closing.
+  if (!app && uiState === IN_GAME && cache.roseltCalculatorPause) return;
+  if (!app) app = connect();
+  // Keep data, never panel references or callbacks from the closing page.
+  const { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
+    calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX } = app.session;
+  cache.roseltCalculatorPause = { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
+    calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX };
+  // Only a visible pause menu needs a non-interactive background.
+  if (uiState !== PAUSED) return;
+  const root = app.panels.get('root');
+  root.hittest = false;
+  root.hittestchildren = false;
+  root.style.brightness = '0.4';
+  $.DispatchEvent('MainMenuAddBgPanel', root);
+});
+
+function start() {
+  if (closed || GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator' || !page.HasClass('mainmenu__page__anim')) return;
+  app = connect();
   delete cache.roseltCalculatorPause;
-  const restore = fitViewport(page);
-  // The game owns its background and disposes of it when the menu closes.
-  // Leave the actual calculator underneath the menu without accepting input.
-  $.RegisterForUnhandledEvent('MainMenuPagePreClose', name => {
-    if (name !== page.id) return;
-    restore?.();
-    page.DeleteAsync(0);
-    if (GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator') return;
-    if (GameInterfaceAPI.GetGameUIState() !== PAUSED) return;
-    // Keep data, never panel references or callbacks from the closing page.
-    const { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
-      calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX } = app.session;
-    cache.roseltCalculatorPause = { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
-      calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX };
-    const root = app.panels.get('root');
-    root.hittest = false;
-    root.hittestchildren = false;
-    root.style.brightness = '0.4';
-    $.DispatchEvent('MainMenuAddBgPanel', root);
-  });
+  restore = fitViewport(page);
   for (const panel of app.panels.values()) {
     if (panel.paneltype === 'Button') panel.SetDisableFocusOnMouseDown(true);
   }

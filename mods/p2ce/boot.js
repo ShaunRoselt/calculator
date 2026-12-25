@@ -1,11 +1,11 @@
-// The chamber's world panel requests the interactive page on entry. After
-// that, only returning from the calculator's own pause menu can request it.
+// The chamber opens the calculator on entry and resumes its own saved page
+// when the game closes the pause menu or developer console.
 (() => {
   const IN_GAME = 2;
   const PAUSED = 4;
   const inChamber = () => GameInterfaceAPI.GetCurrentMap() === 'roselt_calculator';
   let entering = true;
-  let returning = false;
+  let sessionActive = false;
   let pending;
 
   function cancelOpen() {
@@ -33,26 +33,22 @@
       if (pending !== request) return;
       cancelOpen();
       if (inChamber() && GameInterfaceAPI.GetGameUIState() === PAUSED) {
+        sessionActive = true;
         $.DispatchEvent('MainMenuOpenNestedPage', 'RoseltCalculator', 'roselt_calculator', undefined);
       }
     });
   });
   $.RegisterForUnhandledEvent('MainMenuOpenNestedPage', cancelOpen);
-  $.RegisterForUnhandledEvent('MainMenuPagePreClose', name => {
-    // Esc closes the calculator page while P2:CE is still paused. A direct
-    // game UI hide or a disconnect closes it after the state has changed.
-    if (name === 'RoseltCalculator' && inChamber() && GameInterfaceAPI.GetGameUIState() === PAUSED) {
-      returning = true;
-    }
-  });
   $.RegisterForUnhandledEvent('HidePauseMenu', () => {
     cancelOpen();
-    if (!returning) return;
-    returning = false;
-    open();
+    // Another console close can interrupt ShowPauseMenu before its callback
+    // runs. Replace the request but keep the session until its page takes over.
+    if (!sessionActive) return;
+    sessionActive = !!UiToolkitAPI.GetGlobalObject().roseltCalculatorPause;
+    if (sessionActive) open();
   });
   function reset() {
-    returning = false;
+    sessionActive = false;
     cancelOpen();
     delete UiToolkitAPI.GetGlobalObject().roseltCalculatorPause;
   }

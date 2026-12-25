@@ -21,7 +21,11 @@ function chamber() {
     $: {
       RegisterForUnhandledEvent(name, fn) { handlers[name] = fn; },
       Schedule(delay, fn) { timers.push({ delay, fn }); },
-      DispatchEvent(name, page) { calls.push([name, page]); },
+      DispatchEvent(name, page) {
+        calls.push([name, page]);
+        // The new calculator page consumes the previous page's snapshot.
+        if (page === 'RoseltCalculator') delete cache.roseltCalculatorPause;
+      },
     },
   };
   runInNewContext(boot, context);
@@ -42,16 +46,16 @@ function chamber() {
   return { game, calls, cache, handlers, pause, resume, next, flush };
 }
 
-test('P2:CE returns to the calculator only after its own pause menu closes', () => {
-  const { calls, handlers, pause, resume, next, flush } = chamber();
-  const open = ['gameui_activate', ['MainMenuOpenNestedPage', 'RoseltCalculator']];
+const open = ['gameui_activate', ['MainMenuOpenNestedPage', 'RoseltCalculator']];
+
+test('P2:CE waits for the pause menu to close, including trips to Settings', () => {
+  const { calls, cache, handlers, pause, resume, next, flush } = chamber();
   next();
   pause();
   flush();
   assert.deepEqual(calls, open);
-  handlers.MainMenuPagePreClose('RoseltCalculator');
+  cache.roseltCalculatorPause = { state: {} };
   handlers.MainMenuOpenNestedPage('Settings');
-  handlers.MainMenuPagePreClose('Settings');
   flush();
   assert.deepEqual(calls, open);
   resume();
@@ -59,12 +63,71 @@ test('P2:CE returns to the calculator only after its own pause menu closes', () 
   flush();
   assert.deepEqual(calls, [...open, ...open]);
 
-  // Hiding the entire UI directly used to re-pause the game indefinitely.
+  // A late snapshot after HidePauseMenu must not hijack a later manual pause.
   resume();
-  handlers.MainMenuPagePreClose('RoseltCalculator');
+  cache.roseltCalculatorPause = { state: {} };
+  pause();
   resume();
   flush();
   assert.deepEqual(calls, [...open, ...open]);
+});
+
+test('P2:CE reopens once per console close without requiring a manual pause', () => {
+  const { calls, cache, game, pause, resume, next, flush } = chamber();
+  next();
+  pause();
+  flush();
+  for (let i = 0; i < 3; i++) {
+    // Closing the console switches to gameplay before the page saves its state.
+    game.state = 2;
+    const calculation = { state: { standard: { display: '7', accumulator: 6 } } };
+    cache.roseltCalculatorPause = calculation;
+    resume();
+    assert.equal(cache.roseltCalculatorPause, calculation);
+    pause();
+    flush();
+    assert.equal(cache.roseltCalculatorPause, undefined);
+    assert.equal(calls.length, (i + 2) * open.length);
+    assert.deepEqual(calls.slice(-2), open);
+  }
+});
+
+test('P2:CE keeps a calculation through rapid console closes before the page can reopen', () => {
+  const { calls, cache, pause, resume, next, flush } = chamber();
+  next();
+  pause();
+  flush();
+  const calculation = { state: { standard: { display: '7', accumulator: 6 } } };
+  cache.roseltCalculatorPause = calculation;
+  for (let i = 0; i < 10; i++) {
+    resume();
+    pause();
+    // Another console close interrupts the pending ShowPauseMenu callback.
+    assert.equal(cache.roseltCalculatorPause, calculation);
+    assert.equal(calls.length, open.length + i + 1);
+  }
+  // Stale callbacks must not consume the saved calculation or open extra pages.
+  for (let i = 0; i < 9; i++) {
+    next();
+    assert.equal(cache.roseltCalculatorPause, calculation);
+  }
+  flush();
+  assert.equal(cache.roseltCalculatorPause, undefined);
+  assert.deepEqual(calls, [...open, ...Array(10).fill('gameui_activate'), open[1]]);
+});
+
+test('P2:CE cancels a console return if the map unloads before the page opens', () => {
+  const { cache, calls, handlers, pause, resume, next, flush } = chamber();
+  next();
+  pause();
+  flush();
+  cache.roseltCalculatorPause = { state: {} };
+  resume();
+  pause();
+  handlers.MapUnloaded();
+  flush();
+  assert.equal(cache.roseltCalculatorPause, undefined);
+  assert.deepEqual(calls, [...open, 'gameui_activate']);
 });
 
 test('P2:CE drops an unanswered request before a later manual pause', () => {
@@ -92,7 +155,6 @@ test('P2:CE releases a paused calculation on disconnect', () => {
   next();
   pause();
   flush();
-  handlers.MainMenuPagePreClose('RoseltCalculator');
   cache.roseltCalculatorPause = {};
   handlers.MapUnloaded();
   assert.equal(cache.roseltCalculatorPause, undefined);

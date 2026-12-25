@@ -6,7 +6,7 @@
 2. Choose **Play → Singleplayer → Maps**.
 3. Select **Roselt Calculator** and choose **Play**. A developer build is labeled **Local Install**.
 
-The map opens the calculator automatically. **Esc** opens P2:CE's pause menu. Choose **Resume Game** to continue the calculation or return to the main menu to leave the map. No developer console, custom game bindings or separate app is required.
+The calculator fills the screen when the chamber loads. Press **Esc** to open P2:CE’s pause menu over your calculation. Press **Esc** again or choose **Resume Game** to continue calculating. Choose **Exit** to leave the map. No developer console, custom key bindings or separate app is required.
 
 Use the top-left menu for Standard, Scientific, Graphing, Programmer, Date calculation, the 13 converters and Settings. Use the on-screen controls or the keyboard for numbers and basic arithmetic. **Enter** evaluates or plots. **Backspace** erases and **Delete** clears. In the numeric calculators **Ctrl+Z** and **Ctrl+Y** undo and redo. **Ctrl+C** and **Ctrl+V** use the calculator's own clipboard.
 
@@ -27,12 +27,13 @@ Without `--install`, the build stops at `.build-tools/p2ce/roselt_calculator`. U
 
 ## Implementation and checks
 
-The map uses the [shared Source 1 room](../source1/room.py). An off-camera `panorama_screen` loads [boot.js](boot.js). P2:CE routes input to menu pages, so the map opens a full-screen Panorama page in the pause menu. The calculator runs while gameplay is paused. The add-on supplies its own page and leaves the game's menus, HUD and settings files in place.
+The map uses the [shared Source 1 room](../source1/room.py). An off-camera `panorama_screen` loads [boot.js](boot.js). P2:CE routes input to menu pages, so the calculator runs as a native pause menu page. The calculator uses the full page area while active. On **Esc**, it restores the game’s normal page layout and passes the calculator controls to P2:CE’s background layer with input disabled. The game owns that layer and removes it when the menu closes. Only returning from the calculator’s pause menu restores the interactive page. Leaving the map clears the temporary session.
 
 The [shared UI generator](../panorama/build_ui.py) builds the same controls used by CS2 and Dota 2. [layout.py](layout.py) translates unsupported CSS and isolates overlays from the page flow. The [controller](controller.js) connects P2:CE's menu lifecycle, storage and [key bindings](keyboard.js) to the [shared calculator](../panorama/controller.js).
 
+- Run `node --test test/p2ceMenu.test.js` to check automatic opening, manual pauses and cancellation on map changes.
 - Run `python3 mods/panorama/check_parity.py` to compare the generated game controllers and test keyboard handling. Set `ROSELT_CHAMBER_REFERENCE` to a temporary JSON path for the extended replay.
 - For an in-game test, run `python3 mods/p2ce/build.py --smoke --install`, launch the game at 1920×1080 with `-condebug`, and play the map. Look for `Roselt smoke PASS 56` and five passing `Roselt layout` lines in `p2ce/console.log`. This build exercises the buttons with a temporary profile.
-- Quit and run `python3 mods/p2ce/build.py --install` to restore the normal map. Check arithmetic, **Esc → Resume Game**, and saved history after reopening. Use the normal build for distribution.
+- Quit and run `python3 mods/p2ce/build.py --install` to restore the normal map. Enter a number and press **Esc**. Check that the game menu opens over the calculator, clicking behind the menu leaves the number unchanged, and **Settings** opens normally. Try both **Esc** and **Resume Game** to return to the full-screen calculation. Return to the main menu, open **Play** and verify that pausing and resuming a regular map never shows the calculator. Use the normal build for distribution.
 
-For Workshop verification, move any local calculator add-on outside the game, restart P2:CE after the download and use the Maps menu. With `-condebug`, check for the `auto_workshop` campaign, `Host_NewGame on map roselt_calculator` and `Roselt Calculator ready`. Calculate 6 × 7, resume from the pause menu and check that 42 remains on screen.
+For Workshop verification, move any local calculator add-on outside the game, restart P2:CE after the download and use the Maps menu. With `-condebug`, check for the `auto_workshop` campaign, `Host_NewGame on map roselt_calculator` and `Roselt Calculator ready`. Calculate 6 × 7, open the pause menu and choose **Resume Game**. Check that 42 is still on screen and the keypad works immediately.

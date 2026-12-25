@@ -1,19 +1,40 @@
 import { connectPanels } from '../panorama/panels.js';
 import { keyboard } from './keyboard.js';
 
+const PAUSED = 4;
 const storageKey = 'roselt_calculator.profile.v1';
 const complements = { Earned: 'Locked', DrawerOpen: 'DrawerClosed', GraphEditorSelected: 'PlotSelected' };
 
+// Stay in PageInsert so P2:CE owns focus and navigation. Give its content
+// the entire viewport only while the calculator is the active page.
+function fitViewport(page) {
+  const insert = page.GetParent();
+  const wrap = insert?.GetParent();
+  if (insert?.id !== 'PageInsert' || wrap?.id !== 'PageWrap') return;
+  const padding = wrap.style.padding;
+  const controls = wrap.Children()
+    .filter(panel => ['PageHeadline', 'PageTagline', 'PageActions'].includes(panel.id))
+    .map(panel => [panel, panel.visible]);
+  function expand() {
+    wrap.style.padding = '0px';
+    for (const [panel] of controls) panel.visible = false;
+  }
+  function restore() {
+    wrap.style.padding = padding;
+    for (const [panel, visible] of controls) panel.visible = visible;
+  }
+  $.RegisterForUnhandledEvent('MainMenuOpenNestedPage', restore);
+  $.RegisterForUnhandledEvent('MainMenuPageClosed', (_, active) => {
+    if (active === page.id) expand();
+  });
+  $.RegisterForUnhandledEvent('MapUnloaded', restore);
+  expand();
+  return restore;
+}
+
 function start() {
   const page = $.GetContextPanel();
-  // Keep the page in the game's back stack, outside its inset content area.
-  let parent = page.GetParent();
-  while (parent && parent.id !== 'MainMenuInput') parent = parent.GetParent();
-  if (parent) page.SetParent(parent);
-  page.RemoveClass('mainmenu__page');
-  page.RemoveClass('mainmenu__page__anim');
-  page.style.zIndex = 100;
-
+  if (GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator' || !page.HasClass('mainmenu__page__anim')) return;
   const cache = UiToolkitAPI.GetGlobalObject();
   const smoke = page.HasClass('RoseltSmoke');
   const profile = smoke ? undefined : $.persistentStorage.getItem(storageKey);
@@ -25,13 +46,25 @@ function start() {
       },
     });
   delete cache.roseltCalculatorPause;
-  // Escape removes this page. Keep unfinished work in memory until Resume
-  // or map unload, without retaining the closed page and its event handlers.
+  const restore = fitViewport(page);
+  // The game owns its background and disposes of it when the menu closes.
+  // Leave the actual calculator underneath the menu without accepting input.
   $.RegisterForUnhandledEvent('MainMenuPagePreClose', name => {
     if (name !== page.id) return;
-    const { state, undo, redo, clipboard, collectionType } = app.session;
-    cache.roseltCalculatorPause = { state, undo, redo, clipboard, collectionType };
+    restore?.();
     page.DeleteAsync(0);
+    if (GameInterfaceAPI.GetCurrentMap() !== 'roselt_calculator') return;
+    if (GameInterfaceAPI.GetGameUIState() !== PAUSED) return;
+    // Keep data, never panel references or callbacks from the closing page.
+    const { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
+      calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX } = app.session;
+    cache.roseltCalculatorPause = { state, undo, redo, clipboard, collectionType, collectionsOpen, navigation,
+      calendar, document, settingsSections, programmerMenu, graphMenu, graphStyle, traceX };
+    const root = app.panels.get('root');
+    root.hittest = false;
+    root.hittestchildren = false;
+    root.style.brightness = '0.4';
+    $.DispatchEvent('MainMenuAddBgPanel', root);
   });
   for (const panel of app.panels.values()) {
     if (panel.paneltype === 'Button') panel.SetDisableFocusOnMouseDown(true);

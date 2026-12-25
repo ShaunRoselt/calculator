@@ -29,10 +29,16 @@ function game(filename, local, intl, storage = {}) {
     get text() { return fields[id + ':text'] ?? ''; },
     SetPanelEvent(name, handler) { events[id + ':' + name] = handler; },
   }]));
+  const controls = ['PageHeadline', 'PageTagline', 'PageActions'].map(id => ({ id, visible: true }));
+  const wrap = { id: 'PageWrap', style: { padding: null }, Children: () => controls };
+  const insert = { id: 'PageInsert', GetParent: () => wrap };
   const root = {
-    style: {}, RemoveClass() {}, SetAcceptsFocus() {}, SetFocus() {}, HasClass: () => false,
-    Children: () => [...panels.values()], GetParent: () => null, FindChildTraverse: () => null,
+    style: {}, SetAcceptsFocus() {}, SetFocus() {}, DeleteAsync() {},
+    HasClass: name => p2ce && name === 'mainmenu__page__anim',
+    Children: () => [...panels.values()], GetParent: () => p2ce ? insert : null, FindChildTraverse: () => null,
   };
+  if (p2ce) panels.get('root').style = {};
+  let background;
   const player = { GetPlayerSlot: () => 0, GetPlayerName: () => 'test', GetPlayerPawn: () => null, IsBot: () => false };
   class CustomHudLayout {
     SetHasClassForPlayer(slot, id, name, on) { panels.get(id).SetHasClass(name, on); }
@@ -49,7 +55,8 @@ function game(filename, local, intl, storage = {}) {
   }
   const context = {
     Instance, CustomHudLayout, Console: { Log() {}, SetConvar() {} }, CSMoveType: { NONE: 0 },
-    UiToolkitAPI: { GetGlobalObject: () => ({}) },
+    GameInterfaceAPI: { GetCurrentMap: () => 'roselt_calculator', GetGameUIState: () => 4 },
+    UiToolkitAPI: { GetGlobalObject: () => storage },
     GameUI: { CustomUIConfig: () => storage },
     GameEvents: { Subscribe(name, handler) { events[name] = handler; } },
     $: {
@@ -60,6 +67,10 @@ function game(filename, local, intl, storage = {}) {
       },
       RegisterKeyBind(panel, key, fn) { events[key] = fn; },
       DefineEvent() {},
+      DispatchEvent(name, panel) {
+        assert.equal(name, 'MainMenuAddBgPanel');
+        background = panel;
+      },
       RegisterForUnhandledEvent(name, fn) { events[name] = fn; },
     },
   };
@@ -69,6 +80,17 @@ function game(filename, local, intl, storage = {}) {
     .replace(/^import .*?from "cs_script\/point_script";$/m, '')
     .replaceAll('import.meta', '({})');
   runInNewContext(script, context, { filename });
+  function pause() {
+    assert.equal(root.style.zIndex, undefined, 'P2:CE owns the page stacking order');
+    assert.equal(wrap.style.padding, '0px');
+    assert.ok(controls.every(panel => !panel.visible));
+    events.MainMenuPagePreClose(root.id);
+    assert.equal(wrap.style.padding, null);
+    assert.ok(controls.every(panel => panel.visible));
+    assert.equal(background, panels.get('root'));
+    assert.equal(background.hittest, false);
+    assert.equal(background.hittestchildren, false);
+  }
   if (!local) events.Activate();
   function press(id) {
     if (id.startsWith('!')) {
@@ -84,7 +106,7 @@ function game(filename, local, intl, storage = {}) {
     const record = local ? storage.calculator : JSON.parse(JSON.parse(storage.saved)['player:test']);
     return JSON.parse(new Map(record.storage).get(achievementStorageKey));
   }
-  return { fields, press, awards, storage, key: name => events[name]() };
+  return { fields, press, awards, storage, pause, key: name => events[name]() };
 }
 
 // Some games have working Intl APIs but silently return English for missing locales.
@@ -123,6 +145,15 @@ function game(filename, local, intl, storage = {}) {
 const cs2 = game(process.argv[2], false);
 const dota = game(process.argv[3], true);
 const p2ce = game(process.argv[5], true);
+{
+  const calculator = game(process.argv[5], true);
+  ['key_4', 'key_2'].forEach(calculator.key);
+  calculator.pause();
+  const resumed = game(process.argv[5], true, null, calculator.storage);
+  assert.equal(resumed.fields['standard_display:text'], '42');
+  resumed.key('key_5');
+  assert.equal(resumed.fields['standard_display:text'], '425');
+}
 {
   const { fields, key, press } = game(process.argv[5], true);
   ['key_2', 'mod_shift+key_equal', 'key_pad_3', 'key_pad_enter'].forEach(key);
